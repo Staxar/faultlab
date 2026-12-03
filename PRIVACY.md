@@ -55,7 +55,7 @@ credit evaluation, lending, data brokerage, or unrelated purposes.
 
 ## Reports and screenshots
 
-Markdown and PDF reports are generated locally. Markdown export applies basic token and query redaction,
+Markdown and PDF reports are generated locally. Both formats apply basic token and query redaction to report text,
 but exported reports and screenshots may still contain sensitive application data. Review files before
 sharing them.
 
