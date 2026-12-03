@@ -87,6 +87,15 @@ describe("Error Observatory", () => {
     });
   });
 
+  it.each([
+    ["Authorization: Bearer part.one.two", "Authorization: Bearer [REDACTED]"],
+    ["#access_token=example&tab=1", "#access_token=[REDACTED]&tab=1"],
+    ["?refresh_token=short&api_key=local&view=cart", "?refresh_token=[REDACTED]&api_key=[REDACTED]&view=cart"],
+    ["GET /checkout?view=cart", "GET /checkout?view=cart"],
+  ])("redacts credentials while preserving useful context in %s", (input, expected) => {
+    expect(redactReportText(input)).toBe(expected);
+  });
+
   it("redacts sensitive query values in a markdown export", () => {
     const data = {
       issues: [issue({ url: "https://example.test/checkout?token=secret-value" })],
