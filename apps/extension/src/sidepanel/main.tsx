@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import {
   formatObservatoryMarkdown,
   groupDetectedIssues,
+  redactReportText,
 } from "@faultlab/core";
 import type {
   JsonMutation,
@@ -366,21 +367,23 @@ function App() {
     const findingsHtml = findings.length
       ? findings
           .map(
-            (finding) => `<article><h2>${escapeHtml(issueTypeLabel(finding.type))} <small>${finding.count}x</small></h2><p>${escapeHtml(finding.message)}</p><p class="meta">${escapeHtml([finding.scenarioId, finding.ruleId, finding.url].filter(Boolean).join(" · "))}</p></article>`,
+            (finding) => `<article><h2>${escapeHtml(issueTypeLabel(finding.type))} <small>${finding.count}x</small></h2><p>${escapeHtml(redactReportText(finding.message))}</p><p class="meta">${escapeHtml([finding.scenarioId, finding.ruleId, finding.url].filter((part): part is string => Boolean(part)).map(redactReportText).join(" · "))}</p></article>`,
           )
           .join("")
       : "<p>No findings recorded.</p>";
     const notesHtml = state.errorMonitor.notes.length
       ? state.errorMonitor.notes
           .map(
-            (note) => `<article><h2>Note <small>${new Date(note.timestamp).toLocaleString()}</small></h2><p>${escapeHtml(note.body)}</p>${note.screenshotDataUrl ? `<img src="${escapeHtml(note.screenshotDataUrl)}" alt="Evidence screenshot">` : ""}</article>`,
+            (note) => `<article><h2>Note <small>${new Date(note.timestamp).toLocaleString()}</small></h2><p>${escapeHtml(redactReportText(note.body))}</p>${note.screenshotDataUrl ? `<img src="${escapeHtml(note.screenshotDataUrl)}" alt="Evidence screenshot">` : ""}</article>`,
           )
           .join("")
       : "<p>No notes recorded.</p>";
     reportWindow.document.write(`<!doctype html><html><head><title>FaultLab Error Observatory</title><style>body{font:14px -apple-system,BlinkMacSystemFont,sans-serif;color:#20232a;max-width:850px;margin:40px auto;padding:0 24px}h1{color:#9b3c22;border-bottom:2px solid #9b3c22;padding-bottom:10px}h2{font-size:16px;margin-bottom:8px}article{border-left:3px solid #d65b32;padding:10px 14px;margin:14px 0;break-inside:avoid}small,.meta{color:#68707d;font-weight:normal}img{display:block;max-width:100%;max-height:520px;margin-top:12px} @media print{body{margin:20px auto}}</style></head><body><h1>FaultLab Error Observatory</h1><p>Generated ${escapeHtml(new Date().toLocaleString())}</p><h2>Findings</h2>${findingsHtml}<h2>Notes and evidence</h2>${notesHtml}</body></html>`);
+    reportWindow.addEventListener("load", () => {
+      reportWindow.focus();
+      reportWindow.print();
+    }, { once: true });
     reportWindow.document.close();
-    reportWindow.focus();
-    reportWindow.onload = () => reportWindow.print();
   };
   const createFromRecording = async () => {
     const requestIds = [...selectedRecordings];
@@ -782,6 +785,7 @@ function App() {
             value={noteBody}
             maxLength={2000}
             rows={3}
+            aria-label="Investigation note"
             placeholder="Add an investigation note"
             onChange={(event) => setNoteBody(event.target.value)}
           />

@@ -127,8 +127,9 @@ export type ObservatoryData = {
 
 export function redactReportText(value: string): string {
   return value
-    .replace(/(^|[?&\s])((?:token|access_token|authorization|password|secret|session)[^=\s]*\s*=\s*)[^&\s]*/gi, "$1$2[REDACTED]")
-    .replace(/\b(?:Bearer\s+)?[A-Za-z0-9_-]{24,}\b/g, "[REDACTED]");
+    .replace(/(^|[?#&\s])((?:token|(?:access|refresh|id)_token|api[_-]?key|client_secret|authorization|password|secret|session)[^=\s]*\s*=\s*)[^&\s]*/gi, "$1$2[REDACTED]")
+    .replace(/\bBearer[ \t]+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [REDACTED]")
+    .replace(/\b[A-Za-z0-9_-]{24,}\b/g, "[REDACTED]");
 }
 
 export function formatObservatoryMarkdown(data: ObservatoryData): string {
