@@ -1,7 +1,7 @@
 # Browser testing
 
-Node 22, pnpm 10.15.0. Run pnpm install --frozen-lockfile, pnpm typecheck, pnpm test and pnpm build. Then pnpm add -Dw -E @playwright/test@1.58.2, pnpm exec playwright install chromium, pnpm exec playwright test. The temporary exact-version installation modifies the local package manifest and lockfile; commit a verified generated lockfile and remove the CI bootstrap step in a follow-up before merging. Do not treat this draft as reproducible until that is done.
+Node 22, pnpm 10.15.0. Run `pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm exec playwright install chromium`, and `pnpm exec playwright test`. CI uses Ubuntu 24.04 and Playwright 1.58.2 pinned in the manifest and lockfile.
 
-UI tests run the Vite Chrome mock at /sidepanel.html; the extension smoke test loads dist in a separate persistent Chromium context. The latter does not prove actual request interception. Next add a local fixture server for Fetch/XHR and mutation assertions. GitHub Actions uploads HTML/JSON, screenshots and failed traces for review. Only synthetic data may appear in artifacts.
+UI tests run the Vite Chrome mock; real Chromium tests load the built extension and exercise HTTP 500 injection, JSON field removal and restoration against a local fixture. CI run 48407419114 passed 13 unit and 6 browser tests. GitHub Actions uploads reports, screenshots and failed traces. Only synthetic data may appear in artifacts.
 
-See [Data Overrides roadmap](data-overrides-roadmap.md).
+Next: verify frozen installation with the committed lockfile; expand coverage for XHR, GraphQL and custom values. See [Data Overrides roadmap](data-overrides-roadmap.md).
