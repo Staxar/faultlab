@@ -1,5 +1,9 @@
 # FaultLab status
 
+## Delivery preparation — FL-000 (active, not accepted yet)
+
+Baseline: master `3eb5febc474fadc8c4557f6091bc594fdc07b659`; [CI](https://github.com/Staxar/faultlab/actions/runs/48622113393) confirmed 23 Vitest and 12 Playwright tests. The planning PR adds canonical docs, executable iteration registry and validation gate; no product functionality is changed. New gate results must be verified on PR head before acceptance. Next: FL-001 quality and contracts after FL-000 is accepted; see [progress.json](progress.json) and [VALIDATION.md](VALIDATION.md). Historical evidence follows.
+
 ## Data Overrides 2.0
 
 Base: `master` at `3fb2bb8`. PRs #18 and #19 are merged. GitHub reported a successful FaultLab quality run for that commit.

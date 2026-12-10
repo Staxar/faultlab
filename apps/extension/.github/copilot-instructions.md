@@ -47,3 +47,7 @@ Implementation details:
 - Handle `ACTIVATE_SCENARIO` and `DEACTIVATE_SCENARIO` failures visibly. Every paused Fetch request or
   response must have a best-effort continuation path when injection cannot be applied.
 - `devtools/main.ts` is deferred; do not add DevTools permissions or entry points implicitly.
+
+## Canonical delivery
+
+Root AGENTS.md and root docs/ROADMAP.md, docs/IMPLEMENTATION_PLAN.md, docs/VALIDATION.md and docs/progress.json take precedence over historical local planning notes. Run the active iteration gate; do not advance without accepted evidence.

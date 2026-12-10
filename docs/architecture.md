@@ -48,3 +48,30 @@ fulfills a readable JSON response, including when the configured body equals the
 that reaches its last body or application limit continues the original responses for its matcher. An inactive
 or reconfigured scenario discards its cursor. Queue jobs from earlier activations continue their paused
 responses when the debugger remains attached.
+
+## Target architecture (planned, not implemented)
+
+```text
+Side panel / future full workspace
+  -> typed runtime client (shared contracts + runtime validation)
+  -> background session coordinator (selected tab, generation, lifecycle)
+     -> passive capture adapter (Network events, no Fetch pause for observation-only)
+     -> transient sample cache (bounded per session, never persisted)
+     -> injection adapter (Fetch/CDP, fail-open)
+     -> diagnostic event store (metadata, bounded)
+     -> configuration repository (chrome.storage.local, explicit projection)
+  -> browser-neutral core (matching, mutation, diff, diagnostics, contracts)
+Content script -> validated interaction/error events -> coordinator
+```
+
+These names describe responsibilities, not existing classes. Implement incrementally. Core is pure TS with no Chrome/DOM/storage dependencies. Extension owns all Chrome APIs; UI may use the runtime client only (existing chrome.runtime messaging is allowed). Shared contract validators reject untrusted input before accessing storage or runtime. Content script reports bounded metadata, never form values. Keep dev-chrome mock development-only. One debugger owner per session; explicit selected tab, navigation generation and request identity; no automatic tab switching. Passive capture should use Network-domain events and read eligible bodies without request pausing. The injection adapter continues every paused request on all error/stop paths where CDP permits. Stop clears pending operations and invalidates old generation; stale events must not mutate a new session.
+
+### Contracts and data
+- Current persisted key: faultlab.runtime. Explicitly project scenarios/settings and permitted investigation metadata; captured body/headers/variables are not persisted by default. Existing recorder metadata and explicit notes/screenshots remain local; migration and retention reviewed separately.
+- Request identity: session + tab + CDP request ID (+ redirect/instance identity); grouping key = method + exact normalized endpoint + operation, not a substitute for unique identity. Distinguish original/modified response, response availability, status and timing.
+- Proposed sample defaults: 256 KiB/sample, 4 MiB/session, 100 sample entries, depth 64; measure and revise in FL-004. Do not read unbounded bodies when size is known; CDP may already allocate a body, so post-read caps alone are not transport limits. Discard oversize/unsupported with explicit reason. Clear on user clear, session stop/detach or worker restart; navigation behavior explicit; UI copy must also be cleared. No real values in logs/artifacts.
+- Rule outcome: candidate/matched/applied/skipped/error; distinguish no-op and successful fulfillment. Existing first-match semantics preserved until a separately reviewed change. Imported scenarios v1–3 remain supported; newer fields require version negotiation. Unknown formats fail closed.
+- Do not persist whole captured sample as part of a rule; only explicit authored replacement values, with review for whole-body replacement and exports.
+- Browser runtime can fail; UI surfaces errors and unavailable data, no synthetic success. All diagnostics correlate evidence, not proof of causation.
+- Target UI modules: shell/shared controls, explorer, overrides, scenarios, diagnostics, test-lab, runtime client. Extract from main.tsx per slice, maintain existing build and tests.
+- CI/static boundary checks are guardrails, not a complete security audit. See VALIDATION and DECISIONS.
