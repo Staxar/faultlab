@@ -460,6 +460,9 @@ export class ChromeNetworkAdapter {
     const operation = typeof post === "string" && post.length <= 16384 ? getGraphqlOperationName(post) : undefined;
     this.observeEndpoint(event.request.url,operation);
     if(this.recording) {
+      // The next hop might not be an eligible API request; never attach its
+      // response to a previous hop's sample.
+      if(event.redirectResponse && typeof event.requestId==="string") this.samples.redirect(event.requestId);
       const record=this.capture.request(event);
       if(record && typeof event.requestId==="string" && ["fetch","xhr"].includes(record.resourceType??"")) this.samples.begin(event.requestId,record.id);
     }

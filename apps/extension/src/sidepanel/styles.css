@@ -783,3 +783,9 @@ summary:focus-visible {
 .recipe:hover {
   border-color: #81402b;
 }
+
+.response-samples { display: grid; gap: 8px; min-width: 0; }
+.response-samples h3 { margin: 0; font-size: 13px; }
+.response-samples label { display: grid; gap: 4px; min-width: 0; }
+.response-samples select { width: 100%; min-width: 0; max-width: 100%; color: inherit; background: #202127; border: 1px solid #44454c; border-radius: 6px; padding: 6px; }
+.response-samples pre { margin: 0; font-size: 11px; }

@@ -51,10 +51,15 @@ export class ResponseSamples {
       for(const [key,p] of this.pending) if(p.id===oldest) this.pending.delete(key);
     }
   }
+  redirect(networkId: string): void {
+    const previous=this.pending.get(networkId);
+    if(!previous)return;
+    this.pending.delete(networkId);
+    this.put(previous.id,{state:"unavailable",reason:"redirect"});
+  }
   begin(networkId: string,id: string): void {
     if(!this.active)return;
-    const previous=this.pending.get(networkId);
-    if(previous)this.put(previous.id,{state:"unavailable",reason:"redirect"});
+    this.redirect(networkId);
     this.pending.set(networkId,{id,epoch:this.epoch});
     this.put(id,{state:"pending"});
   }

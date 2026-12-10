@@ -81,11 +81,19 @@ test("[FL-004-02] opt-in reads real selected JSON, clears UI and storage remains
     await expect.poll(()=>sample(panel,again)).toMatchObject({state:"available"});
     await panel.getByLabel("Inspect response").selectOption(again);
     await expect(panel.getByLabel("Captured JSON response")).toContainText(secret);
+    await target.reload();
+    await expect.poll(()=>sample(panel,again)).toMatchObject({reason:"not-captured"});
+    await expect(panel.getByLabel("Captured JSON response")).toHaveCount(0);
+    await fetchBody(target,"after-navigation");
+    const final=await requestId(panel,origin,"after-navigation");
+    await expect.poll(()=>sample(panel,final)).toMatchObject({state:"available"});
+    await panel.getByLabel("Inspect response").selectOption(final);
+    await expect(panel.getByLabel("Captured JSON response")).toContainText(secret);
     await panel.getByRole("button",{name:"Stop recording",exact:true}).click();
     await expect(panel.getByLabel("Captured JSON response")).toHaveCount(0);
-    expect(await sample(panel,again)).toMatchObject({reason:"disabled"});
+    expect(await sample(panel,final)).toMatchObject({reason:"disabled"});
     expect(JSON.stringify(await storage())).not.toContain(secret);
-    expect(calls).toEqual(["before","selected","after-clear"]);
+    expect(calls).toEqual(["before","selected","after-clear","after-navigation"]);
   });
 });
 
@@ -102,6 +110,9 @@ test("[FL-004-03] explains unsupported and unreadable samples and clears on deta
       const id=await requestId(panel,origin,name);
       await expect.poll(()=>sample(panel,id)).toEqual({state:"unavailable",reason});
     }
+    const valid=await fetchBody(target,"valid");
+    const validId=await requestId(panel,origin,"valid");
+    await expect.poll(()=>sample(panel,validId)).toMatchObject({state:"available",body:valid.body});
     // Inject a CDP read failure only, not a network response; real fixture still receives the request.
     await worker.evaluate(()=>{
       const original=chrome.debugger.sendCommand.bind(chrome.debugger);
@@ -113,7 +124,8 @@ test("[FL-004-03] explains unsupported and unreadable samples and clears on deta
     await expect.poll(()=>sample(panel,id)).toEqual({state:"unavailable",reason:"unreadable"});
     await target.close();
     await expect.poll(()=>sample(panel,id)).toEqual({state:"unavailable",reason:"disabled"});
-    expect(calls).toEqual(["text","large","invalid","unreadable"]);
+    expect(await sample(panel,validId)).toEqual({state:"unavailable",reason:"disabled"});
+    expect(calls).toEqual(["text","large","invalid","valid","unreadable"]);
     expect(JSON.stringify(await worker.evaluate(async()=>await chrome.storage.local.get(null)))).not.toContain(secret);
   });
 });

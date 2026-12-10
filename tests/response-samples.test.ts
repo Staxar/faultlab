@@ -34,6 +34,12 @@ it("[FL-004-01] enforces sample byte, entry and depth budgets and rejects stale 
   expect(cache.get("new")).toEqual({state:"pending"});
   await cache.finish("late",0,async()=>({body:"e30=",base64Encoded:true}));
   expect(cache.get("new")).toEqual({state:"available",body:"{}",bytes:2});
+  cache.begin("redirect","first-hop");cache.response("redirect","application/json");
+  cache.redirect("redirect");
+  let reads=0;
+  await cache.finish("redirect",0,async()=>{reads++;return {body:"{}"};});
+  expect(reads).toBe(0);
+  expect(cache.get("first-hop")).toMatchObject({reason:"redirect"});
   cache.setEnabled(false);
   expect(cache.get("new")).toMatchObject({reason:"disabled"});
 });
