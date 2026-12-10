@@ -1,0 +1,822 @@
+{
+  "schemaVersion": 1,
+  "iterations": [
+    {
+      "id": "FL-000",
+      "release": "0.3",
+      "title": "Delivery foundation",
+      "dependsOn": [],
+      "goal": "Establish an executable roadmap and unambiguous ownership before feature changes.",
+      "scope": "Canonical docs, dependency register, evidence gate, static boundaries, existing suites; no product changes.",
+      "result": "A clean checkout can validate the baseline; planned checks cannot pass without executed evidence.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "accepts the built-in scenarios",
+          "criterion": "accepts the built-in scenarios"
+        },
+        {
+          "kind": "browser",
+          "title": "built extension loads its real service worker and panel",
+          "criterion": "built extension loads its real service worker and panel"
+        },
+        {
+          "kind": "browser",
+          "title": "real extension changes HTTP status and JSON then restores original responses",
+          "criterion": "real extension changes HTTP status and JSON then restores original responses"
+        }
+      ],
+      "review": "Review validator code and CI log; inspect actual PR diff."
+    },
+    {
+      "id": "FL-001",
+      "release": "0.3",
+      "title": "Quality and contracts",
+      "dependsOn": [
+        "FL-000"
+      ],
+      "goal": "Make code changes safe to review.",
+      "scope": "Configure pinned lint rules without blanket suppressions; typecheck tests; split runtime payload validators from UI; test untrusted inputs and persisted state; retain schema compatibility.",
+      "result": "Lint/typecheck enforced in CI; rejected malformed messages never alter storage.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-001-01]",
+          "criterion": "lint-contract-fixtures"
+        },
+        {
+          "kind": "unit",
+          "title": "[FL-001-02]",
+          "criterion": "runtime-contract-invalid"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-001-03]",
+          "criterion": "invalid-message-storage"
+        }
+      ],
+      "review": "Review lint exceptions and lockfile; no new dependencies without rationale."
+    },
+    {
+      "id": "FL-002",
+      "release": "0.3",
+      "title": "Session lifecycle",
+      "dependsOn": [
+        "FL-001"
+      ],
+      "goal": "Separate observation, injection and monitoring state.",
+      "scope": "Explicit selected-tab identity, session generation, detach/navigation/stop transitions; restore rules and release paused traffic; retain existing scenarios.",
+      "result": "Capture and injection can be controlled independently; no cross-tab mutation.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-002-01]",
+          "criterion": "session-transition"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-002-02]",
+          "criterion": "detach-and-tab-isolation"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-002-03]",
+          "criterion": "stop-releases-inflight"
+        }
+      ],
+      "review": "Review CDP ownership and race cases."
+    },
+    {
+      "id": "FL-003",
+      "release": "0.3",
+      "title": "Passive network capture",
+      "dependsOn": [
+        "FL-002"
+      ],
+      "goal": "Discover real API traffic without injecting faults.",
+      "scope": "Network events/CDP body access as appropriate; correlate request IDs, method, URL, status, timing, GraphQL name; observation does not pause traffic; bounded metadata.",
+      "result": "REST and GraphQL discovered while injection off, same responses received by app.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-003-01]",
+          "criterion": "request-identity"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-003-02]",
+          "criterion": "passive-capture-rest-graphql"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-003-03]",
+          "criterion": "passive-capture-no-pause"
+        }
+      ],
+      "review": "Inspect CDP lifecycle and fixture server request counts."
+    },
+    {
+      "id": "FL-004",
+      "release": "0.3",
+      "title": "Transient response samples",
+      "dependsOn": [
+        "FL-003"
+      ],
+      "goal": "Make captured JSON available safely.",
+      "scope": "Per-request samples in memory; explicit capture consent, bounded sizes/history/depth, stale session rejection, clear/stop behavior, unavailable reason; no raw body persistence/logging.",
+      "result": "Select captured response after request finishes; sensitive sentinel absent from storage and exports.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-004-01]",
+          "criterion": "sample-budget-eviction"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-004-02]",
+          "criterion": "sample-privacy-and-clear"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-004-03]",
+          "criterion": "sample-unavailable"
+        }
+      ],
+      "review": "Review privacy policy updates and sample data flow."
+    },
+    {
+      "id": "FL-005",
+      "release": "0.3",
+      "title": "UI shell and design system",
+      "dependsOn": [
+        "FL-004"
+      ],
+      "goal": "Create a compact accessible workspace without rewriting core.",
+      "scope": "Extract shared layout, controls, feature components, runtime client; preserve old features; responsive Explorer/Overrides/Scenarios/Diagnostics navigation and separate capture/injection indicators.",
+      "result": "Keyboard navigation, no horizontal overflow at 320/480/960; legacy workflow still works.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-005-01]",
+          "criterion": "ui-state-contract"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-005-02]",
+          "criterion": "workspace-navigation-and-focus"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-005-03]",
+          "criterion": "workspace-legacy-regression"
+        }
+      ],
+      "review": "Inspect screenshots at 320, 480, 960 px; record artifact and findings."
+    },
+    {
+      "id": "FL-006",
+      "release": "0.3",
+      "title": "API Explorer",
+      "dependsOn": [
+        "FL-005"
+      ],
+      "goal": "Make discovery visible and searchable.",
+      "scope": "Default Explorer; group by method/exact endpoint/operation with individual instances; filters, status/time/count, selected-request details, empty states and clear capture.",
+      "result": "Selecting one of two same-endpoint operations shows the correct actual response.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-006-01]",
+          "criterion": "explorer-grouping"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-006-02]",
+          "criterion": "explorer-select-operation"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-006-03]",
+          "criterion": "explorer-filters"
+        }
+      ],
+      "review": "Review request list and detail screenshots; no extra raw data collection."
+    },
+    {
+      "id": "FL-007",
+      "release": "0.3",
+      "title": "JSON tree and field selection",
+      "dependsOn": [
+        "FL-006"
+      ],
+      "goal": "Remove manual path entry from normal workflows.",
+      "scope": "Expandable typed JSON tree, search, copy path, array nodes, escaped keys, keyboard navigation; use chosen sample, not global paths.",
+      "result": "Selecting nested fields constructs correct JSON Pointer including escaped keys and arrays.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-007-01]",
+          "criterion": "pointer-from-tree"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-007-02]",
+          "criterion": "json-tree-select-and-search"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-007-03]",
+          "criterion": "json-tree-keyboard"
+        }
+      ],
+      "review": "Inspect narrow and wide screenshots; no unsafe HTML rendering."
+    },
+    {
+      "id": "FL-008",
+      "release": "0.3",
+      "title": "Visual override editor",
+      "dependsOn": [
+        "FL-007"
+      ],
+      "goal": "Create an override directly from the selected real response.",
+      "scope": "Contextual set/remove/null/add/append/root replace; type-aware inputs; actual before/after; exact matcher prefilled; manual advanced mode; no implicit save of captured body.",
+      "result": "User changes a nested field without entering URL, operation, pointer or original body; unrelated traffic unchanged; stop restores originals.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-008-01]",
+          "criterion": "visual-override-draft"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-008-02]",
+          "criterion": "real-visual-override-flow"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-008-03]",
+          "criterion": "visual-override-restoration"
+        }
+      ],
+      "review": "Review persisted rule contains only explicitly authored replacement data."
+    },
+    {
+      "id": "FL-009",
+      "release": "0.3",
+      "title": "Rule feedback and conflict detection",
+      "dependsOn": [
+        "FL-008"
+      ],
+      "goal": "Explain what actually happened.",
+      "scope": "Per-rule matched/applied/skipped/error counts, timestamp and bounded reasons; preserve documented first-match behavior, warn on overlap, reset per activation.",
+      "result": "Counters distinguish matching, unchanged, limit exhausted and failed fulfillment.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-009-01]",
+          "criterion": "rule-outcome-accounting"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-009-02]",
+          "criterion": "rule-diagnostics-and-limits"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-009-03]",
+          "criterion": "rule-overlap"
+        }
+      ],
+      "review": "Review diagnostics does not contain response values or credentials."
+    },
+    {
+      "id": "FL-010",
+      "release": "0.3",
+      "title": "UX release stabilization",
+      "dependsOn": [
+        "FL-009"
+      ],
+      "goal": "Prepare 0.3.0 without publishing.",
+      "scope": "Restore explicit dropdown/manual entry, onboarding, errors, focus, screenshot review, build identifier, privacy and user guide; keep old scenario formats 1–3.",
+      "result": "Full visual workflow verified with real extension; build version consistent; no regressions.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-010-01]",
+          "criterion": "version-and-format-compat"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-010-02]",
+          "criterion": "ux-release-smoke"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-010-03]",
+          "criterion": "real-session-recovery"
+        }
+      ],
+      "review": "Manual timed usability target under 30 seconds from capture-ready fixture, not a claimed result; review 320/480/960 artifacts."
+    },
+    {
+      "id": "FL-011",
+      "release": "0.4",
+      "title": "Scenario composition",
+      "dependsOn": [
+        "FL-010"
+      ],
+      "goal": "Reuse scenarios without mutating sources.",
+      "scope": "Duplicate and select rules from saved scenarios, fresh IDs, deterministic order, safe import/export and activation isolation.",
+      "result": "Sources unchanged; new draft is independent and can be activated.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-011-01]",
+          "criterion": "scenario-composition"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-011-02]",
+          "criterion": "scenario-compose-isolation"
+        }
+      ],
+      "review": "Review conflict warnings and import migrations."
+    },
+    {
+      "id": "FL-012",
+      "release": "0.4",
+      "title": "Response history and diff",
+      "dependsOn": [
+        "FL-011"
+      ],
+      "goal": "Compare actual API results locally.",
+      "scope": "Bounded transient snapshots, structural JSON diff, added/removed/changed, arrays with documented identity semantics, before/after toggle.",
+      "result": "Diff accurately reports nested changes and excludes data after clear.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-012-01]",
+          "criterion": "structural-diff"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-012-02]",
+          "criterion": "response-diff-history"
+        }
+      ],
+      "review": "Review large sample performance and privacy."
+    },
+    {
+      "id": "FL-013",
+      "release": "0.4",
+      "title": "GraphQL inspection",
+      "dependsOn": [
+        "FL-012"
+      ],
+      "goal": "Handle real-world GraphQL formats.",
+      "scope": "Operation type/name, variables view with masking, errors at HTTP 200; GET, batch and persisted-query metadata; unknown operations explicit; do not guess identity.",
+      "result": "Two operations at same URL separate; batch and unnamed operations not misidentified.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-013-01]",
+          "criterion": "graphql-transport-parsing"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-013-02]",
+          "criterion": "graphql-get-batch-persisted"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-013-03]",
+          "criterion": "graphql-http200-errors"
+        }
+      ],
+      "review": "Review variables and credential masking."
+    },
+    {
+      "id": "FL-014",
+      "release": "0.4",
+      "title": "Conditional matching",
+      "dependsOn": [
+        "FL-013"
+      ],
+      "goal": "Target only intended requests.",
+      "scope": "Typed predicates for query and GraphQL variables, explicit absent/null semantics; versioned schema and safe traversal; preview matcher results.",
+      "result": "Only selected product/market changed; malformed predicates rejected.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-014-01]",
+          "criterion": "conditional-matcher"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-014-02]",
+          "criterion": "graphql-variable-isolation"
+        }
+      ],
+      "review": "Review backward compatibility and no arbitrary eval."
+    },
+    {
+      "id": "FL-015",
+      "release": "0.4",
+      "title": "Request and header overrides",
+      "dependsOn": [
+        "FL-014"
+      ],
+      "goal": "Control outbound data safely.",
+      "scope": "Explicit method/query/body/header edits; allowlist and prohibited header policy; preserve encoding; warn on state-changing requests; local fixtures only.",
+      "result": "Server sees intended edits, unrelated requests and restricted headers untouched.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-015-01]",
+          "criterion": "request-edit-validation"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-015-02]",
+          "criterion": "request-override-server-observed"
+        }
+      ],
+      "review": "Security review of auth/cookies/origin and mutation warnings."
+    },
+    {
+      "id": "FL-016",
+      "release": "0.4",
+      "title": "Synthetic mocks",
+      "dependsOn": [
+        "FL-015"
+      ],
+      "goal": "Test without a backend response.",
+      "scope": "Authored status/body/headers, matching and ordering, no upstream call for mocks, safe response encoding and limits.",
+      "result": "Fixture confirms zero upstream calls for matched mocks, one for unmatched.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-016-01]",
+          "criterion": "mock-response-contract"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-016-02]",
+          "criterion": "mock-no-upstream"
+        }
+      ],
+      "review": "Review CORS and non-JSON semantics."
+    },
+    {
+      "id": "FL-017",
+      "release": "0.4",
+      "title": "Safe replay and developer export",
+      "dependsOn": [
+        "FL-016"
+      ],
+      "goal": "Reproduce requests intentionally.",
+      "scope": "Preview redacted cURL/fetch/Playwright/HAR where supported; GET replay explicit; non-idempotent/GraphQL mutation requires separate confirmation; no silent credential forwarding.",
+      "result": "No replay without intent; cancelled mutation sends zero requests; exports mask secrets.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-017-01]",
+          "criterion": "export-redaction"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-017-02]",
+          "criterion": "replay-intent-and-side-effects"
+        }
+      ],
+      "review": "Review destination scope and sensitive headers."
+    },
+    {
+      "id": "FL-018",
+      "release": "0.4",
+      "title": "Breakpoints and environment routing",
+      "dependsOn": [
+        "FL-017"
+      ],
+      "goal": "Provide controlled advanced debugging.",
+      "scope": "Explicit pause/resume with timeout and detach fail-open; environment URL mapping and origin/credential guardrails; avoid forwarding auth cross-origin.",
+      "result": "Paused traffic always released or cleanly aborted; mapping restricted to approved local targets.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-018-01]",
+          "criterion": "redirect-and-breakpoint-policy"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-018-02]",
+          "criterion": "breakpoint-release"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-018-03]",
+          "criterion": "environment-no-credential-leak"
+        }
+      ],
+      "review": "Review added permissions or origins before enabling; no production traffic."
+    },
+    {
+      "id": "FL-019",
+      "release": "0.5",
+      "title": "Unified diagnostics timeline",
+      "dependsOn": [
+        "FL-018"
+      ],
+      "goal": "Connect network, actions, faults and errors.",
+      "scope": "Shared CDP identity where possible; bounded events, exact vs heuristic correlation, time units and ordering; no false causality.",
+      "result": "Known linked failure identified; unrelated nearby event labelled uncertain.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-019-01]",
+          "criterion": "timeline-correlation"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-019-02]",
+          "criterion": "timeline-linked-and-unrelated"
+        }
+      ],
+      "review": "Inspect investigation screenshots and correlation labels."
+    },
+    {
+      "id": "FL-020",
+      "release": "0.5",
+      "title": "Smart diagnostics rules",
+      "dependsOn": [
+        "FL-019"
+      ],
+      "goal": "Surface useful evidence, not false certainty.",
+      "scope": "Duplicate requests, retry bursts, slow/large responses, GraphQL errors, resource failures and redirect-loop hints with configurable thresholds.",
+      "result": "Synthetic fixture yields expected findings; normal polling is not an automatic failure.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-020-01]",
+          "criterion": "diagnostic-thresholds"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-020-02]",
+          "criterion": "diagnostic-positive-negative"
+        }
+      ],
+      "review": "Review false-positive examples and timing noise."
+    },
+    {
+      "id": "FL-021",
+      "release": "0.5",
+      "title": "Investigation reports",
+      "dependsOn": [
+        "FL-020"
+      ],
+      "goal": "Make issues reproducible and shareable.",
+      "scope": "Explicit sessions, evidence selection, redaction of URL/query/token/headers, report preview, screenshot warning, local Markdown/PDF.",
+      "result": "Synthetic secrets absent from redacted text; screenshots explicitly reviewed; report cites observed evidence.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-021-01]",
+          "criterion": "report-redaction-contract"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-021-02]",
+          "criterion": "report-preview-and-clear"
+        }
+      ],
+      "review": "Manual review of exported Markdown/PDF, no auto-sharing."
+    },
+    {
+      "id": "FL-022",
+      "release": "0.6",
+      "title": "Resilience case generator",
+      "dependsOn": [
+        "FL-021"
+      ],
+      "goal": "Create safe edge-case drafts from response shape.",
+      "scope": "Null/missing/type/empty/status/delay cases; exclusions for sensitive/state-changing APIs; deterministic bounded cases, never auto-activate.",
+      "result": "Generator produces valid independent scenarios and excludes restricted cases.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-022-01]",
+          "criterion": "edge-case-generator"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-022-02]",
+          "criterion": "edge-case-drafts"
+        }
+      ],
+      "review": "Review generated scenarios with synthetic fixture."
+    },
+    {
+      "id": "FL-023",
+      "release": "0.6",
+      "title": "Test Lab runner",
+      "dependsOn": [
+        "FL-022"
+      ],
+      "goal": "Execute deterministic controlled tests.",
+      "scope": "Explicit local/test target, sequential case lifecycle, reset/abort, explicit assertions, fail/unknown/pass distinction; no automatic mutations on production.",
+      "result": "Fixture with known pass/fail/unknown produces correct outcome and always restores traffic.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-023-01]",
+          "criterion": "test-result-classification"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-023-02]",
+          "criterion": "test-lab-pass-fail-restore"
+        }
+      ],
+      "review": "Review safety constraints, abort path and assertion validity."
+    },
+    {
+      "id": "FL-024",
+      "release": "0.6",
+      "title": "Regression export and CLI",
+      "dependsOn": [
+        "FL-023"
+      ],
+      "goal": "Turn findings into repeatable tests.",
+      "scope": "Generate readable Playwright cases and fixtures; optional local CLI/CI contract; no real response bodies in generated artifacts by default.",
+      "result": "Generated fixture test runs in CI and fails when expected assertion deliberately broken.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-024-01]",
+          "criterion": "playwright-export-contract"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-024-02]",
+          "criterion": "generated-regression-executes"
+        }
+      ],
+      "review": "Review generated test correctness, no secret data or arbitrary code execution."
+    },
+    {
+      "id": "FL-025",
+      "release": "0.7",
+      "title": "Developer utilities",
+      "dependsOn": [
+        "FL-024"
+      ],
+      "goal": "Offer focused local tools used in debugging.",
+      "scope": "JWT decode without claiming signature verification, JSON formatting/diff, storage inspector read-only first; explicit edits and restore; cookie values masked; no permission expansion without approval.",
+      "result": "Utilities work offline; invalid input safe; storage edits scoped and reversible.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-025-01]",
+          "criterion": "utility-parsers"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-025-02]",
+          "criterion": "storage-scope-and-reset"
+        }
+      ],
+      "review": "Review credential access and permission gates."
+    },
+    {
+      "id": "FL-026",
+      "release": "0.7",
+      "title": "Feature flag adapters",
+      "dependsOn": [
+        "FL-025"
+      ],
+      "goal": "Change known local flag sources safely.",
+      "scope": "Explicit source adapters for configured JSON/storage flags, typed values, original snapshot and restore; no universal detection claims.",
+      "result": "Only configured flags changed; reset restores prior value.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-026-01]",
+          "criterion": "flag-adapter-contract"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-026-02]",
+          "criterion": "feature-flag-restore"
+        }
+      ],
+      "review": "Review source-specific limits and no server flag changes."
+    },
+    {
+      "id": "FL-027",
+      "release": "0.7",
+      "title": "Full workspace and optional performance",
+      "dependsOn": [
+        "FL-026"
+      ],
+      "goal": "Support larger investigations.",
+      "scope": "Extension-page workspace sharing runtime client and selected session; no extra debugger owner; optional Web Vitals with explicit support states; defer WebSocket/a11y until justified.",
+      "result": "Panel and workspace show same state; closing either does not silently switch target.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-027-01]",
+          "criterion": "workspace-state-contract"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-027-02]",
+          "criterion": "workspace-shared-session"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-027-03]",
+          "criterion": "performance-observation"
+        }
+      ],
+      "review": "Inspect desktop and panel screenshots; review permissions."
+    },
+    {
+      "id": "FL-028",
+      "release": "0.8",
+      "title": "AI-ready evidence and opt-in assistant",
+      "dependsOn": [
+        "FL-027"
+      ],
+      "goal": "Prepare safe external analysis only after explicit approval.",
+      "scope": "Local sanitized evidence builder and preview first; optional provider behind interface, consent, cost controls, no raw capture upload; mocked provider until approval.",
+      "result": "No network call without approval; provider sees only confirmed sanitized fixture.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-028-01]",
+          "criterion": "ai-evidence-redaction"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-028-02]",
+          "criterion": "ai-consent-no-egress"
+        }
+      ],
+      "review": "External service, data transfer and paid integration require separate approval; keep disabled otherwise."
+    },
+    {
+      "id": "FL-029",
+      "release": "1.0",
+      "title": "Release hardening",
+      "dependsOn": [
+        "FL-028"
+      ],
+      "goal": "Prepare professional release candidate.",
+      "scope": "Regression, migration, memory/performance benchmarks, security and accessibility audit, documentation, release metadata and reproducible package; review permissions and Chrome policy.",
+      "result": "All required gates pass; clean install and migration proven; no publication.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-029-01]",
+          "criterion": "release-migration"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-029-02]",
+          "criterion": "release-install-and-migrate"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-029-03]",
+          "criterion": "release-session-stress"
+        }
+      ],
+      "review": "Manual release checklist, artifact review and explicit publishing approval."
+    },
+    {
+      "id": "FL-030",
+      "release": "1.0+",
+      "title": "Team and commercial discovery",
+      "dependsOn": [
+        "FL-029"
+      ],
+      "goal": "Validate future paid capabilities without adding costs.",
+      "scope": "Evaluate user feedback, offline team bundles, CI integration, permission and legal requirements, pricing experiments; no cloud sync, billing or production changes without approval.",
+      "result": "Decision record with go/no-go, local sharing prototype if approved; if deferred, keep milestone open.",
+      "checks": [
+        {
+          "kind": "unit",
+          "title": "[FL-030-01]",
+          "criterion": "team-bundle-redaction"
+        },
+        {
+          "kind": "browser",
+          "title": "[FL-030-02]",
+          "criterion": "team-bundle-roundtrip"
+        }
+      ],
+      "review": "Product approval for commercial scope, sharing, billing and external services."
+    }
+  ]
+}

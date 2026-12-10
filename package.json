@@ -7,7 +7,10 @@
     "dev": "pnpm --filter @faultlab/extension dev",
     "build": "pnpm --filter @faultlab/extension build",
     "typecheck": "pnpm -r typecheck",
-    "test": "vitest run"
+    "test": "vitest run",
+    "validate:plan": "node scripts/validation/gate.mjs plan",
+    "validate:architecture": "node scripts/validation/gate.mjs architecture",
+    "validate:iteration": "node scripts/validation/gate.mjs iteration"
   },
   "devDependencies": {
     "@playwright/test": "1.58.2",

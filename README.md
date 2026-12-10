@@ -77,3 +77,7 @@ values. Review these fields before sharing.
 ## Release
 
 The current development version is not yet tagged. See [CHANGELOG.md](CHANGELOG.md) for the `0.2.1` scope and [docs/releasing.md](docs/releasing.md) for the release checklist and Chrome Web Store publication steps.
+
+## Project delivery
+
+See [product](docs/PRODUCT.md), [roadmap](docs/ROADMAP.md), [implementation plan](docs/IMPLEMENTATION_PLAN.md), [architecture](docs/architecture.md), [decisions](docs/DECISIONS.md) and [validation](docs/VALIDATION.md). Run `pnpm validate:iteration` after installing Chromium. The active milestone is recorded in [progress.json](docs/progress.json).

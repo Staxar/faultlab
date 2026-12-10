@@ -1,11 +1,24 @@
 # FaultLab roadmap
 
-1. **Data Overrides 2.0.** The scenario editor and recorder support custom JSON overrides. Follow up with richer live match diagnostics and broader GraphQL request formats. See [the data override design](data-overrides-roadmap.md).
-2. **Testing and stability.** Maintain real Chromium coverage for Fetch/XHR, operation matching, concurrent limits and restoration. Pending delays and timeouts are released on deactivation with monitoring still running. Extend coverage to debugger detachment and tab changes during in-flight requests.
-3. **Side panel.** The four main workflows have dedicated views and a persistent stop control. Extend keyboard and narrow-layout checks as the tools grow. Add Test Lab and Settings when each has a distinct workflow.
-4. **Scenario reuse.** Version 1 JSON import/export supports sharing a single configuration and reviewing imported copies before saving. Keep scenario files local and review matchers and replacement values before sharing.
-5. **Request matching.** Recorder-created overrides use exact origin and path. Manual rules can use either exact endpoints or URL substrings. Expand GraphQL matching to named GET operations if callers need that transport.
-6. **Response sequences.** Reusable rules apply an ordered list of JSON response bodies and restore upstream data when exhausted. The sequence resets on reactivation.
-7. **Scenario recipes.** The library can draft examples for checkout retry, an empty catalog, an out-of-stock product and polling. Each copy is editable with its own local scenario ID.
-8. **Next implementation step.** Add a way to copy a saved scenario into a new draft and selectively bring in rules from another saved scenario. Assign fresh rule IDs, preserve the displayed rule order, and test that saving the draft does not change either source scenario or the active scenario.
-9. **Later product work.** Evaluate automated regression scenarios after composition. Design replay around side effects and explicit user intent. Build on local investigation reports and validate redaction before any workflow integrations.
+Canonical planning and delivery sources:
+
+- [PRODUCT.md](PRODUCT.md) — product, workflows, risks and scope.
+- [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) — detailed ordered milestones.
+- [iterations.json](iterations.json) — executable acceptance registry; [progress.json](progress.json) — active/completed milestones.
+- [architecture.md](architecture.md), [DECISIONS.md](DECISIONS.md), [VALIDATION.md](VALIDATION.md) — architecture and gates.
+- [STATUS.md](STATUS.md) — implemented history and evidence, not a second roadmap.
+
+Baseline: master `3eb5febc474fadc8c4557f6091bc594fdc07b659`, PRs #18–24 merged; [quality run](https://github.com/Staxar/faultlab/actions/runs/48622113393) passed 23 Vitest and 12 Playwright tests. Version remains 0.2.1. This is verified historical CI evidence, not proof of planned features.
+
+| Release | Iterations | Goal |
+|---|---|---|
+| 0.3.0 | FL-000–FL-010 | Delivery foundation, passive capture, Explorer, visual overrides, UX |
+| 0.4.0 | FL-011–FL-018 | Composition, diff, GraphQL, advanced debugging |
+| 0.5.0 | FL-019–FL-021 | Diagnostics, timeline, reports |
+| 0.6.0 | FL-022–FL-024 | Resilience Test Lab and regression export |
+| 0.7.0 | FL-025–FL-027 | Local utilities, flags, full workspace |
+| 0.8.0 | FL-028 | AI-ready evidence and approved optional analysis |
+| 1.0.0 | FL-029 | Release candidate |
+| 1.0+ | FL-030 | Team/commercial discovery, conditional |
+
+Prioritize the capture → inspect → modify → verify workflow over feature breadth. WebSocket, accessibility scanner, multi-tab orchestration, external integrations, billing and publishing are explicitly deferred pending scope/permission review; do not silently implement them. See the [product backlog](PRODUCT.md). Historical notes in apps/extension/.github/docs are reference only; root docs supersede their plans. No production publication or paid services without owner approval.

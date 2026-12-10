@@ -1,4 +1,6 @@
-# Data Overrides — proposed roadmap
+# Data Overrides — design reference
+
+Historical design and shipped behavior below. Future work is governed by [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md), especially FL-002–FL-010. Do not use this historical P1/P2/P3 list as a second implementation queue.
 
 ## Current implementation
 Core supports ordered custom JSON values, insertion under existing parents, removal,

@@ -10,3 +10,7 @@ reactivation and restoration. It also checks that deactivation releases a pendin
 Error Observatory is attached and that monitoring changes preserve rule limits. Mocked UI tests cover recorder-to-editor creation, preview and JSON
 validation, keyboard focus at narrow widths, and scenario export/import for both file versions. See [STATUS.md](STATUS.md)
 for the current validation result.
+
+## Current delivery gate
+
+See [VALIDATION.md](VALIDATION.md) for executable iteration checks, exact-head CI and acceptance evidence. The 23 unit / 12 Playwright baseline is recorded in STATUS; older counts above are historical.
