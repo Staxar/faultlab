@@ -55,6 +55,7 @@ export class ChromeNetworkAdapter {
   private networkEnabled = false;
   private fetchEnabled = false;
   private runtimeEnabled = false;
+  private throttled = false;
   private responseTasks = new Set<Promise<void>>();
   private recordedEvents: RecordedEvent[] = [];
   private restoredRecordedRequests = false;
@@ -98,7 +99,7 @@ export class ChromeNetworkAdapter {
     chrome.debugger.onDetach.addListener((source) => {
       if (source.tabId != null && this.session.detach(source.tabId)) {
         this.capture.stop();
-        this.networkEnabled = this.fetchEnabled = this.runtimeEnabled = false;
+        this.networkEnabled = this.fetchEnabled = this.runtimeEnabled = this.throttled = false;
         this.responseTasks.clear();
         this.rules = [];
         this.scenarioId = undefined;
@@ -297,7 +298,6 @@ export class ChromeNetworkAdapter {
       try {
         await chrome.debugger.attach({ tabId }, "1.3");
         this.session.attach(tabId);
-
       } catch (error) {
         await this.stopNow();
         console.warn("FaultLab could not attach to the selected tab", error);
@@ -342,7 +342,10 @@ export class ChromeNetworkAdapter {
             rule.action.type === "throttle" &&
             shouldApply(rule.action.probability),
         );
-        await chrome.debugger.sendCommand(
+        // Observation must not change network conditions, including a reset.
+        if (throttle || this.throttled) {
+          this.throttled = true;
+          await chrome.debugger.sendCommand(
           { tabId },
           "Network.emulateNetworkConditions",
           throttle?.action.type === "throttle"
@@ -359,7 +362,9 @@ export class ChromeNetworkAdapter {
                 downloadThroughput: -1,
                 uploadThroughput: -1,
               },
-        );
+          );
+          this.throttled = throttle !== undefined;
+        }
       }
       if (monitoring && !this.runtimeEnabled) {
         await chrome.debugger.sendCommand({ tabId }, "Runtime.enable");
@@ -394,7 +399,7 @@ export class ChromeNetworkAdapter {
       catch (error) { console.warn("FaultLab could not disable interception",error); }
     }
     try {
-      await chrome.debugger.sendCommand(
+      if (this.throttled) await chrome.debugger.sendCommand(
         { tabId },
         "Network.emulateNetworkConditions",
         {
@@ -413,7 +418,7 @@ export class ChromeNetworkAdapter {
       console.warn("FaultLab could not detach from the selected tab", error);
     } finally {
       this.session.detach(tabId);
-      this.networkEnabled = this.fetchEnabled = this.runtimeEnabled = false;
+      this.networkEnabled = this.fetchEnabled = this.runtimeEnabled = this.throttled = false;
       this.responseTasks.clear();
       this.resetDiscoveredData();
     }

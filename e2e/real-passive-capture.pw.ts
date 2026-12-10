@@ -87,6 +87,7 @@ test("[FL-003-03] passive mode sends no Fetch commands or pauses; injection can 
     expect(probe.commands).toContain("Network.enable");
     expect(probe.events).toContain("Network.requestWillBeSent");
     expect(probe.commands.filter(c=>c.startsWith("Fetch."))).toEqual([]);
+    expect(probe.commands).not.toContain("Network.emulateNetworkConditions");
     expect(probe.events).not.toContain("Fetch.requestPaused");
     await ok(panel,{type:"ACTIVATE_SCENARIO",scenarioId:"backend-down"});
     expect((await api(target)).status).toBe(500);
