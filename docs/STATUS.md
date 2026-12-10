@@ -10,7 +10,9 @@ FL-002 accepted: [PR #27](https://github.com/Staxar/faultlab/pull/27), merge `86
 
 FL-003 accepted: [PR #28](https://github.com/Staxar/faultlab/pull/28), merge `8344d59516f45ee30856f27718dbc31070461ec0`, [master CI](https://github.com/Staxar/faultlab/actions/runs/48647947449). 27 Vitest, 17 Playwright, 7 validator tests.
 
-FL-004 active: opt-in response samples from completed Fetch/XHR JSON, volatile cache with limits and stale-result rejection, explicit unavailable reasons, read-only Recorder preview. No raw bodies in RuntimeState, storage or report inputs. Prior CI: 28 Vitest, 7 validator tests, 18/19 Playwright; trace proved the idle panel failed to refresh after external recording activation, before export. Fixed idle/view state synchronization; exact-head revalidation pending. Full Explorer/tree/editor remain later milestones.
+FL-004 accepted: [PR #29](https://github.com/Staxar/faultlab/pull/29), merge `6e538eba3961d1f86fe2fae941f8e7d83dc287d6`, [master CI](https://github.com/Staxar/faultlab/actions/runs/48651812869). 28 Vitest, 19 Playwright, 7 validator tests.
+
+FL-005 active: workspace shell, navigation, independent session indicators, design tokens, extracted runtime client and Recorder view. Baseline screenshot review: [artifact](https://github.com/Staxar/faultlab/actions/runs/48650945175/artifacts/16458087929) shows dense long editor, low-contrast small metadata, and session modes hidden within individual views. Preserve existing workflows and scenario default during transition; FL-006 makes Explorer the default and adds filtering/grouping. New keyboard, responsive and legacy workflow checks; exact-head CI and screenshot review pending.
 
 ## Data Overrides 2.0
 
