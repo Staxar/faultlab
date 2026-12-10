@@ -171,3 +171,32 @@ test('edits and shares an ordered response sequence in the narrow panel', async 
   await expect(page.getByLabel('Response 1 JSON')).toHaveValue('{"stock":0}');
   await expect(page.getByLabel('Response 2 JSON')).toHaveValue('{"stock":5}');
 });
+
+test('opens recipes as independent drafts without changing the active scenario', async ({ page }, info) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.getByText('Scenario recipes', { exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Use recipe: First checkout attempt fails' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Use recipe: Polling transition' })).toHaveCount(0);
+  await page.getByRole('button', { name: /^Backend Down/ }).click();
+  await page.getByRole('button', { name: 'Data Overrides' }).click();
+  await expect(page.getByRole('button', { name: 'Use recipe: First checkout attempt fails' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Use recipe: Polling transition' })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('qa-recipes.png') });
+
+  await page.getByRole('button', { name: 'Use recipe: Polling transition' }).click();
+  await expect(page.getByLabel('Request endpoint')).toHaveValue('https://example.test/api/jobs/42');
+  await expect(page.getByLabel('URL match')).toHaveValue('exact');
+  await expect(page.getByLabel('Response 1 JSON')).toHaveValue('{"state":"pending"}');
+  await page.getByLabel('Request endpoint').fill('https://app.example.test/jobs');
+  await page.getByLabel('Scenario name').fill('My job polling');
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('Active · Backend Down');
+  await expect(page.getByRole('button', { name: 'Configure My job polling' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Use recipe: Polling transition' }).click();
+  await expect(page.getByLabel('Scenario name')).toHaveValue('Polling transition');
+  await expect(page.getByLabel('Request endpoint')).toHaveValue('https://example.test/api/jobs/42');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Configure Polling transition' })).toHaveCount(0);
+  await expect(page.getByRole('status')).toContainText('Active · Backend Down');
+});

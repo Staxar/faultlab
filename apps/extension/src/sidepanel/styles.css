@@ -748,3 +748,38 @@ summary:focus-visible {
   flex-wrap: wrap;
   gap: 6px;
 }
+
+.recipe-library {
+  border: 1px solid #2c2e36;
+  border-radius: 10px;
+  background: #15171b;
+  padding: 9px 12px;
+}
+
+.recipe-library summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.recipe-library p {
+  color: #aeb0b8;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.recipe-library ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recipe {
+  width: 100%;
+}
+
+.recipe:hover {
+  border-color: #81402b;
+}

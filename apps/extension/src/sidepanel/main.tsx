@@ -24,6 +24,7 @@ import type {
   Scenario,
 } from "@faultlab/core";
 import { isScenarioPayload } from "../shared/messages";
+import { scenarioRecipes } from "./scenario-recipes";
 import "./styles.css";
 
 const devChromeReady = import.meta.env.DEV
@@ -786,6 +787,9 @@ function App() {
   const visibleScenarios = state.scenarios.filter(({ rules }) =>
     rules.some(({ action }) => isResponseAction(action)) === showingOverrides,
   );
+  const visibleRecipes = scenarioRecipes.filter(({ rules }) =>
+    rules.some(({ action }) => isResponseAction(action)) === showingOverrides,
+  );
   return (
     <main className="app">
       {import.meta.env.DEV && (
@@ -1157,6 +1161,33 @@ function App() {
             </button>
           </div>
         </div>
+        <details className="recipe-library">
+          <summary>Scenario recipes</summary>
+          <p>Replace the example endpoint with your app’s URL before activating a recipe.</p>
+          <ul>
+            {visibleRecipes.map((recipe) => (
+              <li key={recipe.name}>
+                <button
+                  className="scenario recipe"
+                  type="button"
+                  disabled={loading}
+                  aria-label={`Use recipe: ${recipe.name}`}
+                  onClick={() => openEditor({
+                    ...recipe,
+                    id: `custom-${crypto.randomUUID()}`,
+                    builtIn: false,
+                  })}
+                >
+                  <b>
+                    {recipe.name}
+                    <em>{recipe.description}</em>
+                  </b>
+                  <strong aria-hidden="true">›</strong>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
         {visibleScenarios.map((s) => (
           <article
             className={s.builtIn ? "scenario-row" : "scenario-row custom-row"}

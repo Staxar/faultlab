@@ -66,6 +66,10 @@ return `{"state":"pending"}` followed by `{"state":"ready"}` to exercise a polli
 responses consume entries in interception order. When the rule reaches the end of the sequence or its
 application limit, it passes through the upstream response. Stop and reactivate the scenario to start again.
 
+Open **Scenario recipes** in **Scenarios** or **Data Overrides** to start with a checkout retry,
+empty catalog, out-of-stock product or polling example. A recipe opens as an editable draft with a
+placeholder endpoint. Replace that endpoint with your app’s URL and save the draft before activating it.
+
 Use **Export JSON** in the scenario editor to download a reusable configuration. **Import JSON** opens a
 separate custom draft for review before saving. Exported files contain configured matchers and replacement
 values. Review these fields before sharing.
