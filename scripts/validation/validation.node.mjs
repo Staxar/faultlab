@@ -42,6 +42,11 @@ test('real-extension acceptance cannot be satisfied by mocked UI suite',()=>{
   assert.notEqual(verifyEvidence([check],unit,[{...browser,file:'e2e/ui.pw.ts'}]).length,0);
   assert.deepEqual(verifyEvidence([check],unit,[{...browser,file:'e2e/real-capture.pw.ts'}]),[]);
 });
+test('normalizes real Playwright report paths relative to testDir',()=>{
+  const results=browserResults({config:{rootDir:process.cwd()+'/e2e'},suites:[{file:'network.pw.ts',specs:[{file:'network.pw.ts',title:'real flow',tests:[{status:'expected',results:[{status:'passed'}]}]}]}]});
+  assert.equal(results[0].file,'e2e/network.pw.ts');
+  assert.deepEqual(verifyEvidence([{kind:'browser',title:'real flow',suite:'real'}],[{title:'baseline',passed:true}],results),[]);
+});
 test('architecture detects actual forbidden references and allows runtime messages',()=>{
   assert.notEqual(checkSource('packages/core/src/x.ts','chrome.storage.local.get("x")').length,0);
   assert.notEqual(checkSource('packages/core/src/x.ts','import x from "../../../apps/extension/src/background"').length,0);

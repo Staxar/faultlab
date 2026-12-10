@@ -47,8 +47,19 @@ export function unitResults(report) {
 export function browserResults(report) {
   if(!Array.isArray(report.suites)||report.errors?.length) throw Error('Missing or erroneous Playwright report');
   const out=[];
+  // Playwright's JSON reporter uses paths relative to config.rootDir (testDir).
+  function normalizeFile(file) {
+    if(typeof file!=='string') return undefined;
+    const value=file.replaceAll('\\\\','/');
+    if(path.isAbsolute(value)) return path.relative(process.cwd(),value).replaceAll('\\\\','/');
+    if(value.startsWith('e2e/')) return value;
+    const root=report.config?.rootDir;
+    if(typeof root==='string') return path.relative(process.cwd(),path.resolve(root,value)).replaceAll('\\\\','/');
+    // Older reports may omit config.rootDir; the checked-in config uses e2e.
+    return path.posix.normalize('e2e/'+value);
+  }
   function walk(s) {
-    for(const spec of s.specs??[]) for(const t of spec.tests??[]) out.push({title:spec.title,file:spec.file??s.file,passed:t.status==='expected'&&Array.isArray(t.results)&&t.results.length===1&&t.results[0].status==='passed'});
+    for(const spec of s.specs??[]) for(const t of spec.tests??[]) out.push({title:spec.title,file:normalizeFile(spec.file??s.file),passed:t.status==='expected'&&Array.isArray(t.results)&&t.results.length===1&&t.results[0].status==='passed'});
     for(const child of s.suites??[]) walk(child);
   }
   for(const s of report.suites) walk(s);
@@ -63,7 +74,7 @@ export function verifyEvidence(checks, unit, browser) {
   for(const c of checks) {
     const matches=(c.kind==='unit'?unit:browser).filter(t=>typeof t.title==='string'&&(c.title.startsWith('[')?t.title.includes(c.title):t.title===c.title||t.title.endsWith(' '+c.title)||t.title.endsWith(' > '+c.title)));
     if(matches.length!==1||!matches[0].passed) errors.push(c.kind+' evidence missing, duplicate or not passed: '+c.title);
-    else if(c.suite==='real'&&!/(^|\/)e2e\/(network|extension|real-[^/]+)\.pw\.ts$/.test(matches[0].file??'')) errors.push('Real Chromium evidence must live in a real-extension suite: '+c.title);
+    else if(c.suite==='real'&&!/(^|\/)e2e\/(network|extension|real-[^/]+)\.pw\.ts$/.test(matches[0].file??'')) errors.push('Real Chromium evidence must live in a real-extension suite: '+c.title+' (reported file: '+(matches[0].file??'unavailable')+')');
   }
   return errors;
 }
