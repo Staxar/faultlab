@@ -11,9 +11,9 @@ export function ExplorerRequests({requests,selectedId,onInspect,checked,onToggle
   return <section className="explorer-requests" aria-label="API requests">
     <div className="explorer-filters">
       <label className="explorer-search">Search requests<input type="search" value={filters.query} placeholder="Endpoint or operation" onChange={e=>set("query",e.target.value)}/></label>
-      <label>Method<select value={filters.method} onChange={e=>set("method",e.target.value)}><option value="all">All methods</option>{methods.map(method=><option key={method}>{method}</option>)}</select></label>
-      <label>Status<select value={filters.status} onChange={e=>set("status",e.target.value as StatusFilter)}>{["all","2xx","3xx","4xx","5xx","unknown"].map(status=><option key={status} value={status}>{status==="all"?"All statuses":status==="unknown"?"No HTTP status":status}</option>)}</select></label>
-      <label>Resource<select value={filters.resource} onChange={e=>set("resource",e.target.value as ExplorerFilters["resource"])}><option value="all">All resources</option><option value="api">Fetch / XHR</option></select></label>
+      <label>Method<select aria-label="Method" value={filters.method} onChange={e=>set("method",e.target.value)}><option value="all">All methods</option>{methods.map(method=><option key={method}>{method}</option>)}</select></label>
+      <label>Status<select aria-label="Status" value={filters.status} onChange={e=>set("status",e.target.value as StatusFilter)}>{["all","2xx","3xx","4xx","5xx","unknown"].map(status=><option key={status} value={status}>{status==="all"?"All statuses":status==="unknown"?"No HTTP status":status}</option>)}</select></label>
+      <label>Resource<select aria-label="Resource" value={filters.resource} onChange={e=>set("resource",e.target.value as ExplorerFilters["resource"])}><option value="all">All resources</option><option value="api">Fetch / XHR</option></select></label>
       <button type="button" className="secondary" onClick={()=>setFilters(defaultFilters)}>Reset filters</button>
     </div>
     <p className="field-hint">{filtered.length} of {requests.length} requests · {groups.length} groups</p>
