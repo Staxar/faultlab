@@ -102,7 +102,7 @@ async function syncNetwork(state: RuntimeState, tabId?: number): Promise<void> {
     networkAdapter.attachedTabId ??
     (state.recorder.active ? state.recorder.tabId : null) ??
     (state.errorMonitor.active ? state.errorMonitor.tabId : null) ??
-    tabId ?? await selectedTab();
+    tabId;
   if (activeTabId == null) {
     throw new Error("Select an HTTP(S) tab before starting a session");
   }
@@ -188,17 +188,12 @@ chrome.runtime.onMessage.addListener(
       if (typedMessage.type === "CAPTURE_SCREENSHOT") {
         try {
           let tab: chrome.tabs.Tab | undefined;
-          const preferredTabId =
-            (state.errorMonitor.active ? state.errorMonitor.tabId : null) ??
-            (state.recorder.active ? state.recorder.tabId : null);
+          const preferredTabId = networkAdapter.attachedTabId;
           if (preferredTabId != null) {
             try {
               tab = await chrome.tabs.get(preferredTabId);
-            } catch (error) {
-              console.warn(
-                "FaultLab could not find the previously selected tab; using the active tab",
-                error,
-              );
+            } catch {
+              return { ok: false, error: "The session tab is no longer available" };
             }
           }
           if (!tab) {
@@ -217,10 +212,13 @@ chrome.runtime.onMessage.addListener(
           }
           let screenshotDataUrl: string;
           try {
-            screenshotDataUrl = await chrome.tabs.captureVisibleTab(
-              tab.windowId,
-              { format: "jpeg", quality: 70 },
-            );
+            // captureVisibleTab captures the foreground tab, not a tab ID.
+            // A pinned session must never capture another tab's visible content.
+            if (preferredTabId !== null) {
+              screenshotDataUrl = await networkAdapter.captureScreenshot(tab.id);
+            } else {
+              screenshotDataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "jpeg", quality: 70 });
+            }
           } catch (captureError) {
             try {
               screenshotDataUrl = await networkAdapter.captureScreenshot(tab.id);
@@ -383,7 +381,7 @@ chrome.runtime.onMessage.addListener(
         };
         await chrome.storage.local.set({ [KEY]: next });
         try {
-          await syncNetwork(next);
+          await syncNetwork(next, selected);
         } catch (error) {
           await chrome.storage.local.set({ [KEY]: state });
           return {
@@ -561,7 +559,7 @@ chrome.runtime.onMessage.addListener(
         };
         await chrome.storage.local.set({ [KEY]: next });
         try {
-          await syncNetwork(next);
+          await syncNetwork(next, activeTabId);
         } catch (error) {
           await chrome.storage.local.set({ [KEY]: state });
           return {

@@ -374,43 +374,21 @@ function App() {
     };
   }, []);
   useEffect(() => {
-    if (!state.recorder.active) return;
+    if (!state.enabled && !state.recorder.active && !state.errorMonitor.active) return;
+    let mounted = true;
     const interval = window.setInterval(() => {
       void send({ type: "GET_STATE" })
         .then((response) => {
+          if (!mounted) return;
           if (response.state) setState(response.state);
-          if (!response.ok)
-            setError(response.error ?? "Could not refresh recorder state");
+          if (!response.ok) setError(response.error ?? "Could not refresh session state");
         })
         .catch((reason: unknown) => {
-          setError(
-            reason instanceof Error
-              ? reason.message
-              : "Could not refresh recorder state",
-          );
+          if (mounted) setError(reason instanceof Error ? reason.message : "Could not refresh session state");
         });
     }, 1000);
-    return () => window.clearInterval(interval);
-  }, [state.recorder.active]);
-  useEffect(() => {
-    if (!state.errorMonitor.active) return;
-    const interval = window.setInterval(() => {
-      void send({ type: "GET_STATE" })
-        .then((response) => {
-          if (response.state) setState(response.state);
-          if (!response.ok)
-            setError(response.error ?? "Could not refresh error state");
-        })
-        .catch((reason: unknown) => {
-          setError(
-            reason instanceof Error
-              ? reason.message
-              : "Could not refresh error state",
-          );
-        });
-    }, 1000);
-    return () => window.clearInterval(interval);
-  }, [state.errorMonitor.active]);
+    return () => { mounted = false; window.clearInterval(interval); };
+  }, [state.enabled, state.recorder.active, state.errorMonitor.active]);
   useEffect(() => {
     if (!draft) return;
     let mounted = true;

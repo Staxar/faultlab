@@ -393,7 +393,7 @@ export class ChromeNetworkAdapter {
         event.request.postData,
       );
       const endpoint = normalizeEndpoint(event.request.url);
-      const recordedId = `${tabId}:${event.requestId}`;
+      const recordedId = `${tabId}:${token.attachment}:${event.requestId}`;
       if (this.recording && !this.recordedRequestIds.has(recordedId)) {
         this.recordedRequestIds.add(recordedId);
         this.recordedRequests.push({

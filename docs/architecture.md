@@ -81,3 +81,5 @@ These names describe responsibilities, not existing classes. Implement increment
 
 ### FL-002 session lifecycle
 SessionLifecycle owns an explicit in-memory tab identity, attachment token, generation and independent mode flags. Activating a different browser tab does not migrate rules. Start a new session only after stopping the existing one; active modes may coexist on the same target. Stop/close/detach invalidates old work and releases pending request timers. A restarted worker clears stale persisted activation rather than automatically reattaching. Existing recorder continues to use Fetch until FL-003 implements passive Network-domain discovery. Navigation invalidates pending body work and discovery data, but preserves per-activation rule limits. No permissions changed.
+
+New activation resolves a single HTTP(S) target before applying rules; updates and stops cannot fall back to another active tab. Session screenshots use the pinned debugger target. The side panel polls a single session state while any mode is enabled, including injection-only sessions.

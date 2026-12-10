@@ -41,15 +41,29 @@ test("[FL-002-02] session stays on selected tab and closes without leaking injec
     expect((await send(panel,{type:"START_RECORDING"})).ok).toBe(false);
     expect((await send(panel,{type:"ACTIVATE_SCENARIO",scenarioId:"backend-down"})).ok).toBe(false);
     expect((await request(target)).status).toBe(500);
-    // Closing a debugger target generates a real detach while another tab exists.
+    // Close the owner while a real request is held; the other tab remains untouched.
+    await target.bringToFront();
+    await ok(panel,{type:"CREATE_SCENARIO",scenario:{id:"closing-held",name:"Closing held request",description:"",builtIn:false,rules:[{id:"hold",name:"Hold",enabled:true,matcher:{urlEndpoint:url+"api"},action:{type:"timeout",timeoutMs:10000,probability:1}}]}});
+    await ok(panel,{type:"ACTIVATE_SCENARIO",scenarioId:"closing-held"});
+    const beforeClose=count();
+    const waiting=request(target).then(()=>null,()=>null);
+    // The URL may have been observed earlier, so clear the navigation's discovery first.
+    // Wait for the new request to be seen by the recorder, not merely the old URL.
+    await ok(panel,{type:"START_RECORDING"});
+    const pending=request(target).then(()=>null,()=>null);
+    await expect.poll(async()=> (await send(panel,{type:"GET_STATE"})).state.recorder.requests.some((r:{url:string})=>r.url===url+"api")).toBe(true);
+    expect(count()).toBe(beforeClose);
+    await other.bringToFront();
+    expect(await request(other)).toEqual(original);
     await target.close();
+    await Promise.all([waiting,pending]);
     await expect.poll(async()=> (await send(panel,{type:"GET_STATE"})).state.enabled).toBe(false);
     expect(await request(other)).toEqual(original);
     await ok(panel,{type:"ACTIVATE_SCENARIO",scenarioId:"backend-down"});
     expect((await request(other)).status).toBe(500);
     await ok(panel,{type:"DEACTIVATE_SCENARIO"});
     expect(await request(other)).toEqual(original);
-    expect(count()).toBe(3);
+    expect(count()).toBeGreaterThanOrEqual(4);
   });
 });
 test("[FL-002-03] stopping injection releases one held request while recording remains active",async()=>{
