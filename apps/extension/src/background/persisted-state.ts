@@ -40,6 +40,8 @@ function normalizeRecordedRequest(value: unknown): RecordedRequest | null {
     method: value.method,
     resourceType: value.resourceType,
     graphqlOperationName: value.graphqlOperationName,
+    ...(typeof value.status === "number" && Number.isInteger(value.status) && value.status >= 100 && value.status <= 599 ? {status:value.status} : {}),
+    ...(typeof value.durationMs === "number" && Number.isFinite(value.durationMs) && value.durationMs >= 0 ? {durationMs:value.durationMs} : {}),
   };
 }
 

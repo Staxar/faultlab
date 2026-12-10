@@ -6,7 +6,9 @@ FL-000 accepted: [PR #25](https://github.com/Staxar/faultlab/pull/25), merge `b4
 
 FL-001 accepted: [PR #26](https://github.com/Staxar/faultlab/pull/26), merge `a461d5aac4ae2036f8d7cf9086e6b6257b6665eb`, [master CI](https://github.com/Staxar/faultlab/actions/runs/48644957000). 25 Vitest, 13 Playwright, 7 validator tests and lint/typecheck passed.
 
-FL-002 active: pin debugger target, separate recording/injection/monitor flags, invalidate stale navigation and attachment work, release held requests on stop, fail closed on detach/restart. Added lifecycle and real Chromium regression cases. Exact-head results pending. Passive Network-domain discovery (no Fetch interception) remains FL-003.
+FL-002 accepted: [PR #27](https://github.com/Staxar/faultlab/pull/27), merge `86166f604a646bc7d4728c0b85899493498d4f1a`, [master CI](https://github.com/Staxar/faultlab/actions/runs/48646657013). 26 Vitest, 15 Playwright, 7 validator tests.
+
+FL-003 active: Network-domain passive capture, independent Fetch enable/disable, bounded metadata and redirect identity, status and duration displayed in Recorder. Query strings and bodies are not retained by new passive capture. Exact-head tests pending. Actual transient response samples are FL-004.
 
 ## Data Overrides 2.0
 

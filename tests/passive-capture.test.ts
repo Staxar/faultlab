@@ -1,0 +1,36 @@
+import { expect,it } from "vitest";
+import { PassiveCapture,requestGroupKey } from "../apps/extension/src/background/passive-capture";
+
+it("[FL-003-01] correlates distinct request and redirect identities and isolates capture scopes",()=>{
+  const capture=new PassiveCapture(3);
+  const event=(id:string,timestamp:number,operationName="One")=>({requestId:id,timestamp,type:"Fetch",request:{url:"https://example.test/graphql?token=private",method:"POST",postData:JSON.stringify({operationName,variables:{secret:"private"}})}});
+  capture.start("session-a");
+  const a=capture.request(event("one",1))!;
+  const b=capture.request(event("two",2))!;
+  expect(a.id).not.toBe(b.id);
+  expect(requestGroupKey(a)).toBe(requestGroupKey(b));
+  expect(capture.request(event("two",2))).toBeUndefined();
+  const redirected=capture.request({...event("one",3,"Other"),redirectResponse:{status:302}})!;
+  expect(redirected.id).not.toBe(a.id);
+  expect(requestGroupKey(redirected)).not.toBe(requestGroupKey(a));
+  expect(capture.list().find(r=>r.id===a.id)).toMatchObject({status:302,durationMs:2000});
+  capture.response({requestId:"one",response:{status:201}});
+  capture.finish("one",3.25);
+  expect(capture.list().find(r=>r.id===redirected.id)).toMatchObject({status:201,durationMs:250});
+  expect(JSON.stringify(capture.list())).not.toContain("private");
+  capture.request(event("three",4));
+  expect(capture.list()).toHaveLength(3);
+  expect(capture.list().some(r=>r.id===a.id)).toBe(false);
+  capture.navigate();
+  capture.response({requestId:"two",response:{status:500}});
+  expect(capture.list().find(r=>r.id===b.id)?.status).toBeUndefined();
+  capture.stop();
+  expect(capture.request(event("ignored",5))).toBeUndefined();
+  capture.clear();
+  capture.start("session-b");
+  const next=capture.request(event("one",6))!;
+  expect(next.id).not.toBe(a.id);
+  expect(requestGroupKey(next)).toBe(requestGroupKey(a));
+  capture.finish("one",6.1);
+  expect(capture.list()).toEqual([expect.objectContaining({id:next.id,durationMs:100})]);
+});
