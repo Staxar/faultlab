@@ -5,6 +5,7 @@ export const FAULTLAB_CHANNEL = "faultlab";
 
 const MESSAGE_KEYS: Record<RuntimeMessage["type"], readonly string[]> = {
   GET_STATE: [], GET_DISCOVERED_DATA: [], SET_ENABLED: ["enabled"],
+  GET_SAMPLE_STATUS: [], SET_SAMPLE_CAPTURE: ["enabled"], GET_RESPONSE_SAMPLE: ["requestId"], CLEAR_RESPONSE_SAMPLES: [],
   ACTIVATE_SCENARIO: ["scenarioId"], DEACTIVATE_SCENARIO: [],
   UPDATE_SCENARIO: ["scenario"], RESET_SCENARIO: ["scenarioId"], CREATE_SCENARIO: ["scenario"],
   DELETE_SCENARIO: ["scenarioId"], START_RECORDING: [], STOP_RECORDING: [], CLEAR_RECORDING: [],
@@ -31,7 +32,9 @@ export function isRuntimeMessage(message: unknown): message is RuntimeMessage {
   ) {
     return true;
   }
-  if (candidate.type === "SET_ENABLED") {
+  if (candidate.type === "GET_SAMPLE_STATUS" || candidate.type === "CLEAR_RESPONSE_SAMPLES") return true;
+  if (candidate.type === "GET_RESPONSE_SAMPLE") return typeof message.requestId === "string" && message.requestId.length > 0 && message.requestId.length <= MAX_ID_LENGTH;
+  if (candidate.type === "SET_ENABLED" || candidate.type === "SET_SAMPLE_CAPTURE") {
     return typeof candidate.enabled === "boolean";
   }
   if (candidate.type === "UPDATE_SCENARIO") {

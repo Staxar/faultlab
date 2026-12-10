@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "active": "FL-003",
+  "active": "FL-004",
   "completed": [
     {
       "id": "FL-000",
@@ -19,6 +19,12 @@
       "sha": "86166f604a646bc7d4728c0b85899493498d4f1a",
       "ci": "https://github.com/Staxar/faultlab/actions/runs/48646657013",
       "review": "PR #27 reviewed; quality and security checks passed on exact head; post-merge master CI passed."
+    },
+    {
+      "id": "FL-003",
+      "sha": "8344d59516f45ee30856f27718dbc31070461ec0",
+      "ci": "https://github.com/Staxar/faultlab/actions/runs/48647947449",
+      "review": "PR #28 reviewed, quality/security green on exact head; post-merge master CI passed."
     }
   ]
 }

@@ -8,7 +8,9 @@ FL-001 accepted: [PR #26](https://github.com/Staxar/faultlab/pull/26), merge `a4
 
 FL-002 accepted: [PR #27](https://github.com/Staxar/faultlab/pull/27), merge `86166f604a646bc7d4728c0b85899493498d4f1a`, [master CI](https://github.com/Staxar/faultlab/actions/runs/48646657013). 26 Vitest, 15 Playwright, 7 validator tests.
 
-FL-003 active: Network-domain passive capture, independent Fetch enable/disable, bounded metadata and redirect identity, status and duration displayed in Recorder. Query strings and bodies are not retained by new passive capture. Exact-head tests pending. Actual transient response samples are FL-004.
+FL-003 accepted: [PR #28](https://github.com/Staxar/faultlab/pull/28), merge `8344d59516f45ee30856f27718dbc31070461ec0`, [master CI](https://github.com/Staxar/faultlab/actions/runs/48647947449). 27 Vitest, 17 Playwright, 7 validator tests.
+
+FL-004 active: opt-in response samples from completed Fetch/XHR JSON, volatile cache with limits and stale-result rejection, explicit unavailable reasons, read-only Recorder preview. No raw bodies in RuntimeState, storage or report inputs. Prior CI: 28 Vitest, 7 validator tests, 18/19 Playwright; trace proved the idle panel failed to refresh after external recording activation, before export. Fixed idle/view state synchronization; exact-head revalidation pending. Full Explorer/tree/editor remain later milestones.
 
 ## Data Overrides 2.0
 

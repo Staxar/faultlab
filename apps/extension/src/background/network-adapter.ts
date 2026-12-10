@@ -16,6 +16,7 @@ import {
 
 import { SessionLifecycle, type SessionToken } from "./session-lifecycle";
 import { PassiveCapture } from "./passive-capture";
+import { ResponseSamples, SAMPLE_BYTES, SAMPLE_TOTAL_BYTES } from "./response-samples";
 
 const MAX_PENDING_SEQUENCE_RESPONSES = 16;
 const MAX_MUTATION_BODY_BYTES = 5 * 1024 * 1024;
@@ -52,6 +53,7 @@ export class ChromeNetworkAdapter {
   private responseQueues = new Map<string, { tail: Promise<void>; pending: number }>();
   private applicationCounts = new Map<string, number>();
   private readonly capture = new PassiveCapture();
+  private readonly samples = new ResponseSamples();
   private networkEnabled = false;
   private fetchEnabled = false;
   private runtimeEnabled = false;
@@ -72,10 +74,20 @@ export class ChromeNetworkAdapter {
       } else if (method === "Network.requestWillBeSent") {
         this.handleNetworkRequest(source.tabId, params as Parameters<PassiveCapture["request"]>[0]);
       } else if (method === "Network.responseReceived") {
-        if (this.recording && source.tabId === this.attachedTabId) this.capture.response(params as Parameters<PassiveCapture["response"]>[0]);
+        if (this.recording && source.tabId === this.attachedTabId) {
+          this.capture.response(params as Parameters<PassiveCapture["response"]>[0]);
+          const event=params as {requestId?:unknown; response?:{mimeType?:unknown}};
+          this.samples.response(event.requestId,event.response?.mimeType);
+        }
       } else if (method === "Network.loadingFinished") {
-        const event = params as {requestId?: unknown; timestamp?: unknown};
-        if (this.recording && source.tabId === this.attachedTabId) this.capture.finish(event.requestId,event.timestamp);
+        const event = params as {requestId?: unknown; timestamp?: unknown; encodedDataLength?:unknown};
+        if (this.recording && source.tabId === this.attachedTabId) {
+          this.capture.finish(event.requestId,event.timestamp);
+          const tabId=source.tabId;
+          const requestId=event.requestId;
+          if(typeof requestId==="string")void this.samples.finish(requestId,event.encodedDataLength,async()=>
+            await chrome.debugger.sendCommand({tabId},"Network.getResponseBody",{requestId}) as {body?:unknown;base64Encoded?:unknown});
+        }
       } else if (method === "Runtime.consoleAPICalled") {
         this.handleConsoleIssue(
           source.tabId,
@@ -88,7 +100,10 @@ export class ChromeNetworkAdapter {
         );
       } else if (method === "Network.loadingFailed") {
         const event = params as {requestId?: unknown; timestamp?: unknown};
-        if (this.recording && source.tabId === this.attachedTabId) this.capture.finish(event.requestId,event.timestamp);
+        if (this.recording && source.tabId === this.attachedTabId) {
+          this.capture.finish(event.requestId,event.timestamp);
+          this.samples.fail(event.requestId);
+        }
         this.handleNetworkIssue(
           source.tabId,
           params as Record<string, unknown>,
@@ -99,6 +114,7 @@ export class ChromeNetworkAdapter {
     chrome.debugger.onDetach.addListener((source) => {
       if (source.tabId != null && this.session.detach(source.tabId)) {
         this.capture.stop();
+        this.samples.setEnabled(false);
         this.networkEnabled = this.fetchEnabled = this.runtimeEnabled = this.throttled = false;
         this.responseTasks.clear();
         this.rules = [];
@@ -187,7 +203,13 @@ export class ChromeNetworkAdapter {
     }
   }
 
+  get sampleCaptureEnabled() { return this.samples.enabled; }
+  setSampleCapture(enabled: boolean): void { this.samples.setEnabled(enabled); }
+  getResponseSample(id: string) { return this.samples.get(id); }
+  clearResponseSamples(): void { this.samples.clear(); }
+
   clearRecordedRequests(): void {
+    this.samples.clear();
     this.capture.clear();
     this.recordedEvents = [];
   }
@@ -267,6 +289,7 @@ export class ChromeNetworkAdapter {
     void this.clearPendingTimeouts(tabId);
     this.responseQueues.clear();
     this.capture.navigate();
+    this.samples.clear();
     this.resetDiscoveredData();
   }
 
@@ -317,10 +340,10 @@ export class ChromeNetworkAdapter {
     const wasRecording = this.recording;
     this.session.configure({ recording, monitoring, injection: !!scenarioId }, !sameRules);
     if (recording && !wasRecording) this.capture.start(crypto.randomUUID());
-    if (!recording && wasRecording) this.capture.stop();
+    if (!recording && wasRecording) { this.capture.stop(); this.samples.setEnabled(false); }
     try {
       if (!this.networkEnabled) {
-        await chrome.debugger.sendCommand({tabId}, "Network.enable", {maxPostDataSize: 16384});
+        await chrome.debugger.sendCommand({tabId}, "Network.enable", {maxPostDataSize: 16384,maxTotalBufferSize:SAMPLE_TOTAL_BYTES,maxResourceBufferSize:SAMPLE_BYTES});
         this.networkEnabled = true;
       }
       if (!sameRules) {
@@ -392,6 +415,7 @@ export class ChromeNetworkAdapter {
     if (tabId == null) { await this.clearPendingTimeouts(); return; }
     this.session.configure({ recording: false, monitoring: false, injection: false }, true);
     this.capture.stop();
+    this.samples.setEnabled(false);
     await this.clearPendingTimeouts(tabId);
     if (this.fetchEnabled) {
       await Promise.allSettled([...this.responseTasks]);
@@ -435,7 +459,13 @@ export class ChromeNetworkAdapter {
     const post = event.request.postData;
     const operation = typeof post === "string" && post.length <= 16384 ? getGraphqlOperationName(post) : undefined;
     this.observeEndpoint(event.request.url,operation);
-    if(this.recording) this.capture.request(event);
+    if(this.recording) {
+      // The next hop might not be an eligible API request; never attach its
+      // response to a previous hop's sample.
+      if(event.redirectResponse && typeof event.requestId==="string") this.samples.redirect(event.requestId);
+      const record=this.capture.request(event);
+      if(record && typeof event.requestId==="string" && ["fetch","xhr"].includes(record.resourceType??"")) this.samples.begin(event.requestId,record.id);
+    }
   }
 
   private async handleRequest(

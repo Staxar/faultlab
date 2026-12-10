@@ -21,10 +21,12 @@ import type {
   RecordedRequest,
   RuntimeMessage,
   RuntimeState,
+  ResponseSample,
   Scenario,
 } from "@faultlab/core";
 import { isScenarioPayload } from "../shared/scenario-contract";
 import { scenarioRecipes } from "./scenario-recipes";
+import { ResponseSamplesPanel } from "./response-samples-panel";
 import "./styles.css";
 
 const devChromeReady = import.meta.env.DEV
@@ -53,6 +55,8 @@ type RuntimeResponse = {
     jsonPaths: string[];
   };
   screenshotDataUrl?: string;
+  sample?: ResponseSample;
+  sampleCaptureEnabled?: boolean;
   error?: string;
 };
 const SCENARIO_FILE_FORMAT = "faultlab-scenario";
@@ -374,9 +378,15 @@ function App() {
     };
   }, []);
   useEffect(() => {
-    if (!state.enabled && !state.recorder.active && !state.errorMonitor.active) return;
+    // Another extension page can start a session while this panel is idle.
+    // Refresh on navigation and keep the Recorder current even before activation.
+    if (loading) return;
+    const active = state.enabled || state.recorder.active || state.errorMonitor.active;
     let mounted = true;
-    const interval = window.setInterval(() => {
+    let reading = false;
+    const readState = () => {
+      if (reading) return;
+      reading = true;
       void send({ type: "GET_STATE" })
         .then((response) => {
           if (!mounted) return;
@@ -385,10 +395,13 @@ function App() {
         })
         .catch((reason: unknown) => {
           if (mounted) setError(reason instanceof Error ? reason.message : "Could not refresh session state");
-        });
-    }, 1000);
+        })
+        .finally(() => { reading = false; });
+    };
+    readState();
+    const interval = window.setInterval(readState, active ? 1000 : 2000);
     return () => { mounted = false; window.clearInterval(interval); };
-  }, [state.enabled, state.recorder.active, state.errorMonitor.active]);
+  }, [loading, view, state.enabled, state.recorder.active, state.errorMonitor.active]);
   useEffect(() => {
     if (!draft) return;
     let mounted = true;
@@ -863,6 +876,7 @@ function App() {
             Clear
           </button>
         </div>
+        {view === "Network Recorder" && state.recorder.active && <ResponseSamplesPanel requests={state.recorder.requests} send={send}/>}
         {state.recorder.requests.length === 0 && (
           <p className="empty-state">Start recording and exercise your app to collect requests from the selected tab.</p>
         )}
