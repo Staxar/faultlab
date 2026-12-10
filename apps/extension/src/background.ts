@@ -20,7 +20,7 @@ let stateOperation = Promise.resolve();
 
 async function getState(): Promise<RuntimeState> {
   const stored = await chrome.storage.local.get(KEY);
-  const storedState = normalizeRuntimeState(stored[KEY]);
+  let storedState = normalizeRuntimeState(stored[KEY]);
   if (storedState) {
     networkAdapter.restoreRecordedRequests(
       storedState.recorder.requests,
@@ -30,6 +30,9 @@ async function getState(): Promise<RuntimeState> {
       storedState.errorMonitor.issues,
       storedState.errorMonitor.injections,
     );
+    if (networkAdapter.attachedTabId === null && (storedState.enabled || storedState.recorder.active || storedState.errorMonitor.active)) {
+      storedState = idleState(storedState);
+    }
     const liveState = {
       ...storedState,
       recorder: storedState.recorder.active
@@ -69,6 +72,19 @@ async function getState(): Promise<RuntimeState> {
   return state;
 }
 
+function idleState(state: RuntimeState): RuntimeState {
+  return {
+    ...state, enabled: false, activeScenarioId: null,
+    recorder: { ...state.recorder, active: false, tabId: null, requests: networkAdapter.getRecordedRequests(), events: networkAdapter.getRecordedEvents() },
+    errorMonitor: { ...state.errorMonitor, active: false, tabId: null, issues: networkAdapter.getDetectedIssues(), injections: networkAdapter.getFaultInjections() },
+  };
+}
+
+async function selectedTab(): Promise<number | undefined> {
+  const tab = (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+  return tab?.url && /^https?:/.test(tab.url) ? tab.id : undefined;
+}
+
 async function syncNetwork(state: RuntimeState, tabId?: number): Promise<void> {
   const scenario = state.scenarios.find(
     (candidate) => candidate.id === state.activeScenarioId,
@@ -83,21 +99,20 @@ async function syncNetwork(state: RuntimeState, tabId?: number): Promise<void> {
   }
 
   const activeTabId =
+    networkAdapter.attachedTabId ??
     (state.recorder.active ? state.recorder.tabId : null) ??
     (state.errorMonitor.active ? state.errorMonitor.tabId : null) ??
-    tabId ??
-    (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.id;
+    tabId ?? await selectedTab();
   if (activeTabId == null) {
-    await networkAdapter.stop();
-    return;
+    throw new Error("Select an HTTP(S) tab before starting a session");
   }
 
   await networkAdapter.applyRules(
     activeTabId,
-    scenario?.rules ?? [],
+    state.enabled ? scenario?.rules ?? [] : [],
     state.recorder.active,
     state.errorMonitor.active,
-    state.activeScenarioId ?? undefined,
+    state.enabled ? state.activeScenarioId ?? undefined : undefined,
   );
 }
 
@@ -110,39 +125,30 @@ chrome.action.onClicked.addListener(async (tab) => {
   if (tab.windowId != null)
     await chrome.sidePanel.open({ windowId: tab.windowId });
 });
-chrome.tabs.onActivated.addListener(({ tabId }) => {
-  void getState()
-    .then((state) => syncNetwork(state, tabId))
-    .catch((error) =>
-      console.warn("FaultLab could not sync the selected tab", error),
-    );
-});
-chrome.tabs.onRemoved.addListener((tabId) => {
+// A tab activation is not permission to move injection to a different target.
+// Detach/close ends the session; GET_STATE also fails closed after worker restart.
+function reconcileSessionEnd(tabId: number): void {
   const operation = stateOperation.then(async () => {
-    const state = await getState();
-    const recorderRemoved = state.recorder.tabId === tabId;
-    const monitorRemoved = state.errorMonitor.tabId === tabId;
-    if (!recorderRemoved && !monitorRemoved) return;
-
-    const next: RuntimeState = {
-      ...state,
-      recorder: recorderRemoved
-        ? { ...state.recorder, active: false, tabId: null }
-        : state.recorder,
-      errorMonitor: monitorRemoved
-        ? { ...state.errorMonitor, active: false, tabId: null }
-        : state.errorMonitor,
-    };
-    await chrome.storage.local.set({ [KEY]: next });
-    await syncNetwork(next);
+    if (networkAdapter.attachedTabId === tabId) await networkAdapter.stop();
+    if (networkAdapter.attachedTabId === null) await getState();
   });
-  stateOperation = operation.then(
-    () => undefined,
-    (error) => {
-      console.warn("FaultLab could not clean up the closed tab", error);
-    },
-  );
+  stateOperation = operation.then(() => undefined, error => {
+    console.warn("FaultLab could not reconcile the closed session", error);
+  });
+}
+chrome.debugger.onDetach.addListener(source => {
+  if (source.tabId != null) {
+    // Adapter listener has already invalidated this attachment. Do not stop a
+    // newer session that might have been started before this queued task.
+    const operation = stateOperation.then(async () => {
+      if (networkAdapter.attachedTabId === null) await getState();
+    });
+    stateOperation = operation.then(() => undefined, error => {
+      console.warn("FaultLab could not reconcile debugger detach", error);
+    });
+  }
 });
+chrome.tabs.onRemoved.addListener(reconcileSessionEnd);
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.status === "loading")
     networkAdapter.clearDiscoveredData(tabId);
@@ -164,7 +170,6 @@ chrome.runtime.onMessage.addListener(
       const state = await getState();
       if (typedMessage.type === "GET_STATE") {
         if (state.recorder.active || state.errorMonitor.active) {
-          await syncNetwork(state);
           const liveState = {
             ...state,
             errorMonitor: {
@@ -331,9 +336,6 @@ chrome.runtime.onMessage.addListener(
         return { ok: true, state: next };
       }
       if (typedMessage.type === "SET_ENABLED") {
-        if (typedMessage.enabled && state.recorder.active) {
-          return { ok: false, error: "Stop recording before enabling chaos" };
-        }
         if (typedMessage.enabled && state.activeScenarioId === null) {
           return {
             ok: false,
@@ -365,11 +367,10 @@ chrome.runtime.onMessage.addListener(
         return { ok: true, state: next };
       }
       if (typedMessage.type === "ACTIVATE_SCENARIO") {
-        if (state.recorder.active) {
-          return {
-            ok: false,
-            error: "Stop recording before activating a scenario",
-          };
+        const selected = await selectedTab();
+        if (selected == null) return { ok: false, error: "Select an HTTP(S) tab first" };
+        if (networkAdapter.attachedTabId !== null && networkAdapter.attachedTabId !== selected) {
+          return { ok: false, error: "Stop the session on the other tab first" };
         }
         const scenario = state.scenarios.find(
           (candidate) => candidate.id === typedMessage.scenarioId,
@@ -535,11 +536,12 @@ chrome.runtime.onMessage.addListener(
         return { ok: true, state: next };
       }
       if (typedMessage.type === "START_RECORDING") {
-        const activeTabId = (
-          await chrome.tabs.query({ active: true, currentWindow: true })
-        )[0]?.id;
+        const activeTabId = await selectedTab();
         if (activeTabId == null) {
           return { ok: false, error: "No active tab to record" };
+        }
+        if (networkAdapter.attachedTabId !== null && networkAdapter.attachedTabId !== activeTabId) {
+          return { ok: false, error: "Stop the session on the other tab first" };
         }
         if (
           state.errorMonitor.active &&
@@ -550,8 +552,6 @@ chrome.runtime.onMessage.addListener(
         networkAdapter.clearRecordedRequests();
         const next = {
           ...state,
-          enabled: false,
-          activeScenarioId: null,
           recorder: {
             active: true,
             tabId: activeTabId,
@@ -607,11 +607,12 @@ chrome.runtime.onMessage.addListener(
         return { ok: true, state: next };
       }
       if (typedMessage.type === "START_ERROR_MONITORING") {
-        const activeTabId = (
-          await chrome.tabs.query({ active: true, currentWindow: true })
-        )[0]?.id;
+        const activeTabId = await selectedTab();
         if (activeTabId == null) {
           return { ok: false, error: "No active tab to monitor" };
+        }
+        if (networkAdapter.attachedTabId !== null && networkAdapter.attachedTabId !== activeTabId) {
+          return { ok: false, error: "Stop the session on the other tab first" };
         }
         if (state.recorder.active && state.recorder.tabId !== activeTabId) {
           return { ok: false, error: "Stop recording on the other tab first" };

@@ -14,6 +14,8 @@ import {
   type ResponseAction,
 } from "@faultlab/core";
 
+import { SessionLifecycle, type SessionToken } from "./session-lifecycle";
+
 const MAX_PENDING_SEQUENCE_RESPONSES = 16;
 const MAX_MUTATION_BODY_BYTES = 5 * 1024 * 1024;
 const MAX_RECORDED_REQUESTS = 500;
@@ -37,7 +39,10 @@ type RequestPausedEvent = {
 };
 
 export class ChromeNetworkAdapter {
-  private attachedTabId: number | null = null;
+  private readonly session = new SessionLifecycle();
+  get attachedTabId(): number | null { return this.session.tabId; }
+  private get recording(): boolean { return this.session.recording; }
+  private get monitoring(): boolean { return this.session.monitoring; }
   private rules: FaultRule[] = [];
   private pendingTimeouts = new Map<ReturnType<typeof setTimeout>, string>();
   private operation = Promise.resolve();
@@ -46,12 +51,10 @@ export class ChromeNetworkAdapter {
   private observedJsonPaths = new Set<string>();
   private responseQueues = new Map<string, { tail: Promise<void>; pending: number }>();
   private applicationCounts = new Map<string, number>();
-  private recording = false;
   private recordedRequests: RecordedRequest[] = [];
   private recordedRequestIds = new Set<string>();
   private recordedEvents: RecordedEvent[] = [];
   private restoredRecordedRequests = false;
-  private monitoring = false;
   private detectedIssues: DetectedIssue[] = [];
   private restoredDetectedIssues = false;
   private faultInjections: FaultInjection[] = [];
@@ -81,15 +84,13 @@ export class ChromeNetworkAdapter {
     });
 
     chrome.debugger.onDetach.addListener((source) => {
-      if (source.tabId === this.attachedTabId) {
-        this.attachedTabId = null;
+      if (source.tabId != null && this.session.detach(source.tabId)) {
         this.rules = [];
-        this.recording = false;
-        this.monitoring = false;
         this.scenarioId = undefined;
         this.applicationCounts = new Map();
         this.responseQueues.clear();
-        this.clearPendingTimeouts();
+        void this.clearPendingTimeouts();
+        this.resetDiscoveredData();
       }
     });
   }
@@ -249,7 +250,14 @@ export class ChromeNetworkAdapter {
   }
 
   clearDiscoveredData(tabId: number): void {
-    if (this.attachedTabId !== tabId) return;
+    if (!this.session.navigate(tabId)) return;
+    // Do not let delayed work from a previous document affect the new one.
+    void this.clearPendingTimeouts(tabId);
+    this.responseQueues.clear();
+    this.resetDiscoveredData();
+  }
+
+  private resetDiscoveredData(): void {
     this.observedUrls.clear();
     this.observedGraphqlOperations.clear();
     this.observedJsonPaths.clear();
@@ -276,7 +284,7 @@ export class ChromeNetworkAdapter {
       this.observedJsonPaths.clear();
       try {
         await chrome.debugger.attach({ tabId }, "1.3");
-        this.attachedTabId = tabId;
+        this.session.attach(tabId);
         await chrome.debugger.sendCommand({ tabId }, "Fetch.enable", {
           patterns: [{ requestStage: "Request" }, { requestStage: "Response" }],
         });
@@ -287,8 +295,19 @@ export class ChromeNetworkAdapter {
       }
     }
 
+    const token = this.session.token(tabId);
+    if (!token) throw new Error("Debugger detached before configuration");
+    // Invalidate old rules before awaiting CDP commands. In-flight body reads
+    // must continue unmodified if a replacement configuration starts.
+    if (!sameRules) {
+      this.rules = [];
+      this.applicationCounts = new Map();
+      this.responseQueues.clear();
+    }
+    this.session.configure({ recording, monitoring, injection: !!scenarioId }, !sameRules);
     try {
       if (!sameRules) {
+        await this.clearPendingTimeouts(tabId);
         const throttle = rules.find(
           (rule) =>
             rule.enabled &&
@@ -318,13 +337,7 @@ export class ChromeNetworkAdapter {
         await chrome.debugger.sendCommand({ tabId }, "Runtime.enable");
         await chrome.debugger.sendCommand({ tabId }, "Network.enable");
       }
-      if (!sameRules) {
-        this.clearPendingTimeouts(tabId);
-        this.applicationCounts = new Map();
-        this.responseQueues.clear();
-      }
-      this.recording = recording;
-      this.monitoring = monitoring;
+      if (!this.session.sameAttachment(token)) throw new Error("Debugger detached during configuration");
       this.scenarioId = scenarioId;
       this.rules = rules;
     } catch (error) {
@@ -336,15 +349,13 @@ export class ChromeNetworkAdapter {
 
   private async stopNow(): Promise<void> {
     this.rules = [];
-    this.recording = false;
-    this.monitoring = false;
     this.scenarioId = undefined;
     this.applicationCounts = new Map();
     this.responseQueues.clear();
-    this.clearPendingTimeouts();
-    if (this.attachedTabId == null) return;
     const tabId = this.attachedTabId;
-    this.attachedTabId = null;
+    if (tabId == null) { await this.clearPendingTimeouts(); return; }
+    this.session.configure({ recording: false, monitoring: false, injection: false }, true);
+    await this.clearPendingTimeouts(tabId);
     try {
       await chrome.debugger.sendCommand(
         { tabId },
@@ -363,6 +374,9 @@ export class ChromeNetworkAdapter {
       await chrome.debugger.detach({ tabId });
     } catch (error) {
       console.warn("FaultLab could not detach from the selected tab", error);
+    } finally {
+      this.session.detach(tabId);
+      this.resetDiscoveredData();
     }
   }
 
@@ -370,7 +384,9 @@ export class ChromeNetworkAdapter {
     tabId: number,
     event: RequestPausedEvent,
   ): Promise<void> {
-    if (tabId !== this.attachedTabId) return;
+    const token = this.session.token(tabId);
+    if (!token) return;
+    const counts = this.applicationCounts;
 
     try {
       const graphqlOperationName = getGraphqlOperationName(
@@ -398,7 +414,7 @@ export class ChromeNetworkAdapter {
       }
 
       if (event.responseStatusCode != null) {
-        await this.handleResponse(tabId, event, graphqlOperationName);
+        await this.handleResponse(tabId, event, token, graphqlOperationName);
         return;
       }
 
@@ -431,8 +447,10 @@ export class ChromeNetworkAdapter {
           ],
           body: btoa(JSON.stringify({ error: "Fault injected by FaultLab" })),
         });
-        this.recordApplication(rule);
-        this.recordFaultInjection(tabId, event, rule, rule.action.status);
+        if (this.session.isCurrent(token) && counts === this.applicationCounts) {
+          this.recordApplication(rule);
+          this.recordFaultInjection(tabId, event, rule, rule.action.status);
+        }
         return;
       }
 
@@ -441,8 +459,10 @@ export class ChromeNetworkAdapter {
           requestId: event.requestId,
           errorReason: "InternetDisconnected",
         });
-        this.recordApplication(rule);
-        this.recordFaultInjection(tabId, event, rule);
+        if (this.session.isCurrent(token) && counts === this.applicationCounts) {
+          this.recordApplication(rule);
+          this.recordFaultInjection(tabId, event, rule);
+        }
         return;
       }
 
@@ -457,20 +477,23 @@ export class ChromeNetworkAdapter {
         const applicationCounts = this.applicationCounts;
         const timeout = setTimeout(() => {
           this.pendingTimeouts.delete(timeout);
-          if (this.attachedTabId !== tabId) return;
+          if (!this.session.isCurrent(token)) {
+            if (this.session.sameAttachment(token)) void this.continuePausedRequest(tabId, event, false);
+            return;
+          }
           void chrome.debugger
             .sendCommand({ tabId }, "Fetch.failRequest", {
               requestId: event.requestId,
               errorReason: "TimedOut",
             })
             .then(() => {
-              if (applicationCounts === this.applicationCounts) {
+              if (this.session.isCurrent(token) && applicationCounts === this.applicationCounts) {
                 this.recordFaultInjection(tabId, event, rule);
               }
             })
             .catch((error) => {
               console.warn("FaultLab could not time out request", error);
-              return this.continuePausedRequest(tabId, event, false);
+              if (this.session.sameAttachment(token)) return this.continuePausedRequest(tabId, event, false);
             });
         }, Math.max(100, rule.action.timeoutMs));
         this.recordApplication(rule);
@@ -488,7 +511,10 @@ export class ChromeNetworkAdapter {
       const timeout = setTimeout(
         () => {
           this.pendingTimeouts.delete(timeout);
-          if (this.attachedTabId !== tabId) return;
+          if (!this.session.isCurrent(token)) {
+            if (this.session.sameAttachment(token)) void this.continuePausedRequest(tabId, event, false);
+            return;
+          }
           void chrome.debugger
             .sendCommand({ tabId }, "Fetch.continueRequest", {
               requestId: event.requestId,
@@ -507,10 +533,8 @@ export class ChromeNetworkAdapter {
       this.pendingTimeouts.set(timeout, event.requestId);
     } catch (error) {
       console.warn("FaultLab could not handle intercepted request", error);
-      await this.continuePausedRequest(
-        tabId,
-        event,
-        event.responseStatusCode != null,
+      if (this.session.sameAttachment(token)) await this.continuePausedRequest(
+        tabId, event, event.responseStatusCode != null,
       );
     }
   }
@@ -518,6 +542,7 @@ export class ChromeNetworkAdapter {
   private async handleResponse(
     tabId: number,
     event: RequestPausedEvent,
+    token: SessionToken,
     graphqlOperationName = getGraphqlOperationName(event.request.postData),
   ): Promise<void> {
     const continueResponse = () =>
@@ -548,7 +573,7 @@ export class ChromeNetworkAdapter {
     const { action } = rule;
     const applicationCounts = this.applicationCounts;
     if (action.type === "mutate") {
-      await this.applyResponseRule(tabId, event, rule, action, applicationCounts);
+      await this.applyResponseRule(tabId, event, rule, action, applicationCounts, token);
       return;
     }
 
@@ -564,7 +589,7 @@ export class ChromeNetworkAdapter {
     }
     queue.pending += 1;
     const operation = queue.tail.then(() =>
-      this.applyResponseRule(tabId, event, rule, action, applicationCounts),
+      this.applyResponseRule(tabId, event, rule, action, applicationCounts, token),
     );
     queue.tail = operation.catch(() => undefined);
     try {
@@ -583,12 +608,13 @@ export class ChromeNetworkAdapter {
     rule: FaultRule,
     action: ResponseAction,
     applicationCounts: Map<string, number>,
+    token: SessionToken,
   ): Promise<void> {
-    if (this.attachedTabId !== tabId) return;
-    const continueResponse = () => this.continuePausedRequest(tabId, event, true);
+    if (!this.session.sameAttachment(token)) return;
+    const continueResponse = () => this.session.sameAttachment(token) ? this.continuePausedRequest(tabId, event, true) : Promise.resolve();
     const completed = applicationCounts.get(rule.id) ?? 0;
     if (
-      applicationCounts !== this.applicationCounts ||
+      !this.session.isCurrent(token) || applicationCounts !== this.applicationCounts ||
       !this.hasRemainingApplications(rule) ||
       (action.type === "sequence" && completed >= action.bodies.length)
     ) {
@@ -621,7 +647,7 @@ export class ChromeNetworkAdapter {
       return;
     }
 
-    if (applicationCounts !== this.applicationCounts || !this.hasRemainingApplications(rule)) {
+    if (!this.session.isCurrent(token) || applicationCounts !== this.applicationCounts || !this.hasRemainingApplications(rule)) {
       await continueResponse();
       return;
     }
@@ -648,7 +674,7 @@ export class ChromeNetworkAdapter {
         responseHeaders: responseHeadersForBody(event.responseHeaders),
         body: encodeBase64Utf8(mutatedBody),
       });
-      if (applicationCounts === this.applicationCounts) {
+      if (this.session.isCurrent(token) && applicationCounts === this.applicationCounts) {
         if (action.type === "sequence") applicationCounts.set(rule.id, completed + 1);
         this.recordFaultInjection(tabId, event, rule);
       }
@@ -661,15 +687,13 @@ export class ChromeNetworkAdapter {
     }
   }
 
-  private clearPendingTimeouts(tabId?: number): void {
-    for (const [timeout, requestId] of this.pendingTimeouts) {
-      clearTimeout(timeout);
-      // A rules change can leave the debugger attached for the recorder or monitor.
-      if (tabId !== undefined) {
-        void this.continuePausedRequest(tabId, { requestId }, false);
-      }
-    }
+  private async clearPendingTimeouts(tabId?: number): Promise<void> {
+    const pending = [...this.pendingTimeouts];
     this.pendingTimeouts.clear();
+    await Promise.all(pending.map(([timeout, requestId]) => {
+      clearTimeout(timeout);
+      return tabId === undefined ? Promise.resolve() : this.continuePausedRequest(tabId, { requestId }, false);
+    }));
   }
 
   private async continuePausedRequest(

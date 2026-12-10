@@ -4,7 +4,9 @@
 
 FL-000 accepted: [PR #25](https://github.com/Staxar/faultlab/pull/25), merge `b4080132a663407c906efbeb8670e35e1adda802`, [master CI](https://github.com/Staxar/faultlab/actions/runs/48643054129).
 
-FL-001 (active): extracted shared scenario contracts and persisted-state normalization; added bounded shapes, strict runtime message keys, explicit metadata projection, project lint rules and test typecheck; added unit and real Chromium acceptance cases. Preliminary CI passed 25 Vitest, 13 Playwright and 7 validator tests; final compatibility adjustment requires a fresh exact-head CI. New scenarios are limited to 500 rules; larger existing persisted scenarios are retained. No UI feature or permission changes. Next after acceptance: FL-002 session lifecycle. Existing imported scenario versions 1–3 remain supported; malformed records and unknown nested scenario fields are rejected, not silently trusted. Historical evidence follows.
+FL-001 accepted: [PR #26](https://github.com/Staxar/faultlab/pull/26), merge `a461d5aac4ae2036f8d7cf9086e6b6257b6665eb`, [master CI](https://github.com/Staxar/faultlab/actions/runs/48644957000). 25 Vitest, 13 Playwright, 7 validator tests and lint/typecheck passed.
+
+FL-002 active: pin debugger target, separate recording/injection/monitor flags, invalidate stale navigation and attachment work, release held requests on stop, fail closed on detach/restart. Added lifecycle and real Chromium regression cases. Exact-head results pending. Passive Network-domain discovery (no Fetch interception) remains FL-003.
 
 ## Data Overrides 2.0
 
