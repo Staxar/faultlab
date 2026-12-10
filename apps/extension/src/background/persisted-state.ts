@@ -13,7 +13,7 @@ function normalizeScenario(value: unknown, defaultIds: Set<string>): Scenario | 
   // Older scenario records can omit builtIn. Only built-in IDs are protected presets.
   const scenario = { id: value.id, name: value.name, description: value.description,
     builtIn: typeof value.id === "string" && defaultIds.has(value.id), rules: value.rules };
-  return isScenarioPayload(scenario) ? scenario : null;
+  return isScenarioPayload(scenario, { persisted: true }) ? scenario : null;
 }
 
 function normalizeRecordedRequest(value: unknown): RecordedRequest | null {

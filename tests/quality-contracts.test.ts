@@ -20,7 +20,7 @@ describe("delivery quality contracts", () => {
       null, [], { type: "UNKNOWN" }, { type: "SET_ENABLED", enabled: "yes" },
       { type: "ACTIVATE_SCENARIO", scenarioId: "x".repeat(201) },
       { type: "GET_STATE", responseBody: "unexpected" },
-      { type: "CREATE_SCENARIO", scenario: { ...legacy, rules: Array(101).fill(legacy.rules[0]) } },
+      { type: "CREATE_SCENARIO", scenario: { ...legacy, rules: Array.from({length:501},(_,index)=>({...legacy.rules[0],id:`rule-${index}`})) } },
       { type: "CREATE_SCENARIO", scenario: { ...legacy, rules: [{ ...legacy.rules[0], action: { type: "error", status: 500, probability: "1" } }] } },
       { type: "CREATE_SCENARIO", scenario: { ...legacy, rules: [{ ...legacy.rules[0], matcher: [] }] } },
       { type: "CREATE_SCENARIO", scenario: { ...legacy, rules: [{ ...legacy.rules[0], action: { ...legacy.rules[0].action, responseBody: "raw" } }] } },
@@ -32,6 +32,10 @@ describe("delivery quality contracts", () => {
     expect(isRuntimeMessage({type:"CREATE_SCENARIO", scenario:legacy})).toBe(true);
     expect(isScenarioPayload(legacy)).toBe(true);
     expect(normalizeRuntimeState([])).toBeNull();
+    const many = {...legacy, id:"many-rules", rules:Array.from({length:501},(_,index)=>({...legacy.rules[0],id:`rule-${index}`}))};
+    expect(isScenarioPayload(many)).toBe(false);
+    expect(normalizeRuntimeState({scenarios:[many]})?.scenarios.find(s=>s.id==="many-rules")).toEqual(many);
+    expect(isScenarioPayload({...many,rules:many.rules.slice(0,500)})).toBe(true);
     const { builtIn: _old, ...withoutBuiltIn } = legacy;
     const malformed = { ...legacy, id:"invalid", rules:[{...legacy.rules[0], action:{type:"unknown",probability:1}}] };
     const restored = normalizeRuntimeState({

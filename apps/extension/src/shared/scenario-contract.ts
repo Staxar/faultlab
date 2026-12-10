@@ -4,7 +4,8 @@ export const MAX_ID_LENGTH = 200;
 export const MAX_URL_LENGTH = 4_000;
 export const MAX_MESSAGE_LENGTH = 2_000;
 export const MAX_TARGET_LENGTH = 200;
-export const MAX_RULES = 100;
+// Match the existing Recorder capacity; older persisted files may exceed this.
+export const MAX_RULES = 500;
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -52,14 +53,14 @@ function validAction(value: unknown): boolean {
   return true;
 }
 
-export function isScenarioPayload(value: unknown): value is Scenario {
+export function isScenarioPayload(value: unknown, options: { persisted?: boolean } = {}): value is Scenario {
   if (!isRecord(value) || !onlyKeys(value, ["id", "name", "description", "builtIn", "rules"]) ||
       !boundedString(value.id, MAX_ID_LENGTH) || !boundedString(value.name, 50) ||
       !boundedString(value.description, 200) || typeof value.builtIn !== "boolean" ||
-      !Array.isArray(value.rules) || value.rules.length > MAX_RULES) return false;
+      !Array.isArray(value.rules) || (!options.persisted && value.rules.length > MAX_RULES)) return false;
   if (!value.rules.every(rule => isRecord(rule) &&
       onlyKeys(rule, ["id", "name", "enabled", "maxApplications", "matcher", "action"]) &&
-      boundedString(rule.id, MAX_ID_LENGTH) && boundedString(rule.name, 200) &&
+      boundedString(rule.id, MAX_ID_LENGTH) && (options.persisted ? typeof rule.name === "string" : boundedString(rule.name, 200)) &&
       typeof rule.enabled === "boolean" && validMatcher(rule.matcher) && validAction(rule.action))) return false;
   try {
     return validateScenario(value as unknown as Scenario) === null;
