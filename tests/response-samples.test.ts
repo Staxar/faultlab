@@ -22,8 +22,13 @@ it("[FL-004-01] enforces sample byte, entry and depth budgets and rejects stale 
   expect(cache.get("c")).toMatchObject({state:"available",bytes:12});
   await add("huge",JSON.stringify("é".repeat(130)));
   expect(cache.get("huge")).toMatchObject({reason:"too-large"});
-  await add("deep","[".repeat(66)+"0"+"]".repeat(66));
-  expect(cache.get("deep")).toMatchObject({reason:"too-deep"});
+  // Isolate depth from the deliberately tiny byte budget used above.
+  const depthCache=new ResponseSamples(256,512,2);
+  depthCache.setEnabled(true);
+  depthCache.begin("deep","deep");depthCache.response("deep","application/json");
+  await depthCache.finish("deep",0,async()=>({body:"[".repeat(66)+"0"+"]".repeat(66)}));
+  expect(depthCache.get("deep")).toMatchObject({reason:"too-deep"});
+  await add("entry-limit","{}");
   expect(cache.get("c")).toMatchObject({reason:"not-captured"});
   cache.begin("late","late");cache.response("late","application/json");
   let release!:(v:{body:string})=>void;
