@@ -1,0 +1,34 @@
+import { expect, it } from "vitest";
+import { SessionLifecycle } from "../apps/extension/src/background/session-lifecycle";
+
+it("[FL-002-01] scopes independent modes and invalidates stale attachment and navigation work", () => {
+  const session = new SessionLifecycle();
+  expect(session.token(7)).toBeNull();
+  session.attach(7);
+  const initial = session.token(7)!;
+  session.configure({recording:true,injection:false,monitoring:false},false);
+  expect(session.recording).toBe(true);
+  expect(session.injection).toBe(false);
+  expect(session.isCurrent(initial)).toBe(true);
+  session.configure({recording:true,injection:true,monitoring:true},true);
+  expect(session.isCurrent(initial)).toBe(false);
+  expect(session.sameAttachment(initial)).toBe(true);
+  expect([session.recording,session.injection,session.monitoring]).toEqual([true,true,true]);
+  const active=session.token(7)!;
+  expect(session.navigate(8)).toBe(false);
+  expect(session.isCurrent(active)).toBe(true);
+  expect(session.navigate(7)).toBe(true);
+  expect(session.isCurrent(active)).toBe(false);
+  expect(session.sameAttachment(active)).toBe(true);
+  expect(session.token(8)).toBeNull();
+  expect(()=>session.attach(8)).toThrow();
+  session.configure({recording:true,injection:false,monitoring:true},true);
+  expect([session.recording,session.injection,session.monitoring]).toEqual([true,false,true]);
+  expect(session.detach(8)).toBe(false);
+  expect(session.detach(7)).toBe(true);
+  expect([session.tabId,session.recording,session.injection,session.monitoring]).toEqual([null,false,false,false]);
+  session.attach(7);
+  expect(session.sameAttachment(active)).toBe(false);
+  expect(session.isCurrent(active)).toBe(false);
+  expect(session.isCurrent(session.token(7)!)).toBe(true);
+});

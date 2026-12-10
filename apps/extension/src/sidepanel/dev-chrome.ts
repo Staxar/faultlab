@@ -191,13 +191,11 @@ export function installDevChrome(): void {
         case "START_RECORDING":
           state = {
             ...state,
-            enabled: false,
-            activeScenarioId: null,
             recorder: { active: true, tabId: 1, requests: sampleRequests, events: sampleEvents },
           };
           return response();
         case "STOP_RECORDING":
-          state = { ...state, recorder: { ...state.recorder, active: false } };
+          state = { ...state, recorder: { ...state.recorder, active: false, tabId: null } };
           return response();
         case "CLEAR_RECORDING":
           state = { ...state, recorder: { ...state.recorder, requests: [], events: [] } };
@@ -209,7 +207,7 @@ export function installDevChrome(): void {
           };
           return response();
         case "STOP_ERROR_MONITORING":
-          state = { ...state, errorMonitor: { ...state.errorMonitor, active: false } };
+          state = { ...state, errorMonitor: { ...state.errorMonitor, active: false, tabId: null } };
           return response();
         case "CLEAR_DETECTED_ISSUES":
           state = { ...state, errorMonitor: { ...state.errorMonitor, issues: [], injections: [] } };
