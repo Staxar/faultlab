@@ -3,10 +3,12 @@ import { createServer } from 'node:http';
 import path from 'node:path';
 
 test('real extension changes HTTP status and JSON then restores original responses', async () => {
+  let delayedRequests = 0;
   const server = createServer((req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
-    if (pathname === '/api/product') {
+    if (pathname === '/api/delayed') delayedRequests += 1;
+    if (['/api/product', '/api/delayed'].includes(pathname)) {
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ id: 42, name: 'Test product', price: 129 }));
     } else if (['/graphql', '/graphql-alt'].includes(pathname) && req.method === 'POST') {
@@ -163,6 +165,57 @@ test('real extension changes HTTP status and JSON then restores original respons
       }
       await deactivate();
       expect(await graphql('Product')).toEqual(unchanged);
+      const monitor = async (active: boolean) => {
+        const result = await panel.evaluate(enabled => chrome.runtime.sendMessage({
+          type: enabled ? 'START_ERROR_MONITORING' : 'STOP_ERROR_MONITORING',
+        }), active);
+        expect(result.ok, result.error).toBe(true);
+      };
+      await monitor(true);
+      const timeoutScenario = {
+        id: 'timeout-while-monitoring',
+        name: 'Pending timeout',
+        description: '',
+        builtIn: false,
+        rules: [{
+          id: 'timeout-delayed-response',
+          name: 'Hold fixture request',
+          enabled: true,
+          matcher: { urlIncludes: '/api/delayed', resourceTypes: ['fetch', 'xhr'] },
+          action: { type: 'timeout', timeoutMs: 5000, probability: 1 },
+        }],
+      };
+      const savedTimeout = await panel.evaluate(value => chrome.runtime.sendMessage({
+        type: 'CREATE_SCENARIO', scenario: value,
+      }), timeoutScenario);
+      expect(savedTimeout.ok, savedTimeout.error).toBe(true);
+      await activate(timeoutScenario.id);
+      const waiting = target.evaluate(async () => {
+        try {
+          const response = await fetch('/api/delayed');
+          return { status: response.status, text: await response.text() };
+        } catch (error) {
+          return { error: String(error) };
+        }
+      });
+      const endpoint = `http://127.0.0.1:${address.port}/api/delayed`;
+      await expect.poll(async () => {
+        const result = await panel.evaluate(() => chrome.runtime.sendMessage({ type: 'GET_DISCOVERED_DATA' }));
+        return result.discovered.urls;
+      }).toContain(endpoint);
+      expect(delayedRequests).toBe(0);
+      await deactivate();
+      expect(await waiting).toEqual(original);
+      expect(delayedRequests).toBe(1);
+
+      await updateLimit(1);
+      expect(await graphql('Product')).toEqual(overridden);
+      await monitor(false);
+      expect(await graphql('Product')).toEqual(unchanged);
+      await monitor(true);
+      expect(await graphql('Product')).toEqual(unchanged);
+      await deactivate();
+      await monitor(false);
     } finally { await context.close(); }
   } finally { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
 });

@@ -1,7 +1,7 @@
 # FaultLab roadmap
 
 1. **Data Overrides 2.0.** The scenario editor and recorder support custom JSON overrides. Follow up with richer live match diagnostics and broader GraphQL request formats. See [the data override design](data-overrides-roadmap.md).
-2. **Testing and stability.** Maintain real Chromium coverage for Fetch/XHR, operation matching, concurrent limits and restoration. Extend lifecycle coverage to debugger detachment and tab changes during in-flight requests.
+2. **Testing and stability.** Maintain real Chromium coverage for Fetch/XHR, operation matching, concurrent limits and restoration. Pending delays and timeouts are released on deactivation with monitoring still running. Extend coverage to debugger detachment and tab changes during in-flight requests.
 3. **Side panel.** The four main workflows have dedicated views and a persistent stop control. Extend keyboard and narrow-layout checks as the tools grow. Add Test Lab and Settings when each has a distinct workflow.
 4. **Scenario reuse.** Version 1 JSON import/export supports sharing a single configuration and reviewing imported copies before saving. Keep scenario files local and review matchers and replacement values before sharing.
 5. **Request matching.** Recorder-created overrides use exact origin and path. Manual rules can use either exact endpoints or URL substrings. Expand GraphQL matching to named GET operations if callers need that transport.

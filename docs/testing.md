@@ -6,6 +6,7 @@ UI tests run the Vite Chrome mock; real Chromium tests load the built extension 
 
 The Chromium network fixture also covers precise overrides on Fetch and XHR, named GraphQL
 operation matching, exact endpoint isolation and query tolerance, status preservation, concurrent one-shot limits, finite and continuous rules,
-reactivation and restoration. Mocked UI tests cover recorder-to-editor creation, preview and JSON
+reactivation and restoration. It also checks that deactivation releases a pending timeout while
+Error Observatory is attached and that monitoring changes preserve rule limits. Mocked UI tests cover recorder-to-editor creation, preview and JSON
 validation, keyboard focus at narrow widths, and scenario export/import for both file versions. See [STATUS.md](STATUS.md)
 for the current validation result.

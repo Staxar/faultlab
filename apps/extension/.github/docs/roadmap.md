@@ -1,5 +1,7 @@
 # FaultLab Roadmap
 
+See the [current roadmap](../../../../docs/ROADMAP.md) and [implementation status](../../../../docs/STATUS.md) for milestones after the MVP slices below.
+
 ## MVP 0.1 - First Public Release
 
 Status: complete.

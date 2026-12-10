@@ -29,3 +29,13 @@ Final local validation: frozen install, typecheck, 20 unit tests, production bui
 Recorder-created overrides match the HTTP(S) scheme, host, port and path. Query parameters may vary. Rules can still use the existing substring matcher, and the editor lets users choose either mode. Scenario files that include an exact matcher use version 2 so older clients reject the new field instead of interpreting the rule as a broader match. Other files use version 1.
 
 Validation: frozen install, typecheck, 21 unit tests, production build and all 10 Playwright tests passed. Real Chromium left the neighboring GraphQL path untouched, applied the override with a different query, and preserved operation matching and application limits. Playwright also verified both scenario file versions.
+
+## Runtime cleanup
+
+Deactivating or changing a scenario releases pending delay and timeout requests even when Error
+Observatory keeps Chrome Debugger attached. Toggling monitoring on the same tab keeps the active
+scenario's existing application counts and throttle settings.
+
+The new Chromium regression reproduced a timeout after deactivation on the previous build. It passed
+with the fix and confirmed the paused request reached the server exactly once. Frozen install,
+typecheck, 21 unit tests, production build and all 10 Playwright tests passed.

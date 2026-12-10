@@ -10,6 +10,7 @@ All notable FaultLab changes are documented here.
 - Switch between dedicated scenario, override, recorder and observatory views while keeping a stop control visible.
 - Import and export local, versioned scenario JSON. Imported configurations open as editable copies.
 - Match exact HTTP(S) origins and paths in recorder-created overrides, with editable URL matching modes.
+- Release pending request delays and timeouts on scenario deactivation while monitoring remains active.
 
 ## [0.2.1] - 2026-09-14
 

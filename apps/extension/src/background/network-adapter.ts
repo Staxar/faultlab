@@ -35,7 +35,7 @@ type RequestPausedEvent = {
 export class ChromeNetworkAdapter {
   private attachedTabId: number | null = null;
   private rules: FaultRule[] = [];
-  private pendingTimeouts = new Set<ReturnType<typeof setTimeout>>();
+  private pendingTimeouts = new Map<ReturnType<typeof setTimeout>, string>();
   private operation = Promise.resolve();
   private observedUrls = new Set<string>();
   private observedGraphqlOperations = new Set<string>();
@@ -256,13 +256,11 @@ export class ChromeNetworkAdapter {
     monitoring: boolean,
     scenarioId?: string,
   ): Promise<void> {
-    if (
+    const sameRules =
       this.attachedTabId === tabId &&
-      this.recording === recording &&
-      this.monitoring === monitoring &&
       this.scenarioId === scenarioId &&
-      JSON.stringify(this.rules) === JSON.stringify(rules)
-    ) {
+      JSON.stringify(this.rules) === JSON.stringify(rules);
+    if (sameRules && this.recording === recording && this.monitoring === monitoring) {
       return;
     }
     if (this.attachedTabId !== tabId) {
@@ -284,35 +282,40 @@ export class ChromeNetworkAdapter {
     }
 
     try {
-      const throttle = rules.find(
-        (rule) =>
-          rule.enabled &&
-          rule.action.type === "throttle" &&
-          shouldApply(rule.action.probability),
-      );
-      await chrome.debugger.sendCommand(
-        { tabId },
-        "Network.emulateNetworkConditions",
-        throttle?.action.type === "throttle"
-          ? {
-              offline: false,
-              latency: Math.max(0, throttle.action.latencyMs),
-              downloadThroughput:
-                Math.max(0, throttle.action.downloadKbps) * 1024,
-              uploadThroughput: Math.max(0, throttle.action.uploadKbps) * 1024,
-            }
-          : {
-              offline: false,
-              latency: 0,
-              downloadThroughput: -1,
-              uploadThroughput: -1,
-            },
-      );
+      if (!sameRules) {
+        const throttle = rules.find(
+          (rule) =>
+            rule.enabled &&
+            rule.action.type === "throttle" &&
+            shouldApply(rule.action.probability),
+        );
+        await chrome.debugger.sendCommand(
+          { tabId },
+          "Network.emulateNetworkConditions",
+          throttle?.action.type === "throttle"
+            ? {
+                offline: false,
+                latency: Math.max(0, throttle.action.latencyMs),
+                downloadThroughput:
+                  Math.max(0, throttle.action.downloadKbps) * 1024,
+                uploadThroughput: Math.max(0, throttle.action.uploadKbps) * 1024,
+              }
+            : {
+                offline: false,
+                latency: 0,
+                downloadThroughput: -1,
+                uploadThroughput: -1,
+              },
+        );
+      }
       if (monitoring) {
         await chrome.debugger.sendCommand({ tabId }, "Runtime.enable");
         await chrome.debugger.sendCommand({ tabId }, "Network.enable");
       }
-      this.applicationCounts = new Map();
+      if (!sameRules) {
+        this.clearPendingTimeouts(tabId);
+        this.applicationCounts = new Map();
+      }
       this.recording = recording;
       this.monitoring = monitoring;
       this.scenarioId = scenarioId;
@@ -443,6 +446,7 @@ export class ChromeNetworkAdapter {
       }
 
       if (rule.action.type === "timeout") {
+        const applicationCounts = this.applicationCounts;
         const timeout = setTimeout(() => {
           this.pendingTimeouts.delete(timeout);
           if (this.attachedTabId !== tabId) return;
@@ -451,13 +455,18 @@ export class ChromeNetworkAdapter {
               requestId: event.requestId,
               errorReason: "TimedOut",
             })
-            .then(() => this.recordFaultInjection(tabId, event, rule))
-            .catch((error) =>
-              console.warn("FaultLab could not time out request", error),
-            );
+            .then(() => {
+              if (applicationCounts === this.applicationCounts) {
+                this.recordFaultInjection(tabId, event, rule);
+              }
+            })
+            .catch((error) => {
+              console.warn("FaultLab could not time out request", error);
+              return this.continuePausedRequest(tabId, event, false);
+            });
         }, Math.max(100, rule.action.timeoutMs));
         this.recordApplication(rule);
-        this.pendingTimeouts.add(timeout);
+        this.pendingTimeouts.set(timeout, event.requestId);
         return;
       }
 
@@ -487,7 +496,7 @@ export class ChromeNetworkAdapter {
       );
       this.recordApplication(rule);
       this.recordFaultInjection(tabId, event, rule);
-      this.pendingTimeouts.add(timeout);
+      this.pendingTimeouts.set(timeout, event.requestId);
     } catch (error) {
       console.warn("FaultLab could not handle intercepted request", error);
       await this.continuePausedRequest(
@@ -596,14 +605,20 @@ export class ChromeNetworkAdapter {
     }
   }
 
-  private clearPendingTimeouts(): void {
-    for (const timeout of this.pendingTimeouts) clearTimeout(timeout);
+  private clearPendingTimeouts(tabId?: number): void {
+    for (const [timeout, requestId] of this.pendingTimeouts) {
+      clearTimeout(timeout);
+      // A rules change can leave the debugger attached for the recorder or monitor.
+      if (tabId !== undefined) {
+        void this.continuePausedRequest(tabId, { requestId }, false);
+      }
+    }
     this.pendingTimeouts.clear();
   }
 
   private async continuePausedRequest(
     tabId: number,
-    event: RequestPausedEvent,
+    event: Pick<RequestPausedEvent, "requestId">,
     responseStage: boolean,
   ): Promise<void> {
     try {
