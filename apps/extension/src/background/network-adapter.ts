@@ -15,10 +15,10 @@ import {
 } from "@faultlab/core";
 
 import { SessionLifecycle, type SessionToken } from "./session-lifecycle";
+import { PassiveCapture } from "./passive-capture";
 
 const MAX_PENDING_SEQUENCE_RESPONSES = 16;
 const MAX_MUTATION_BODY_BYTES = 5 * 1024 * 1024;
-const MAX_RECORDED_REQUESTS = 500;
 const MAX_RECORDED_EVENTS = 500;
 const MAX_DETECTED_ISSUES = 500;
 
@@ -51,8 +51,11 @@ export class ChromeNetworkAdapter {
   private observedJsonPaths = new Set<string>();
   private responseQueues = new Map<string, { tail: Promise<void>; pending: number }>();
   private applicationCounts = new Map<string, number>();
-  private recordedRequests: RecordedRequest[] = [];
-  private recordedRequestIds = new Set<string>();
+  private readonly capture = new PassiveCapture();
+  private networkEnabled = false;
+  private fetchEnabled = false;
+  private runtimeEnabled = false;
+  private responseTasks = new Set<Promise<void>>();
   private recordedEvents: RecordedEvent[] = [];
   private restoredRecordedRequests = false;
   private detectedIssues: DetectedIssue[] = [];
@@ -65,6 +68,13 @@ export class ChromeNetworkAdapter {
       if (source.tabId == null) return;
       if (method === "Fetch.requestPaused") {
         void this.handleRequest(source.tabId, params as RequestPausedEvent);
+      } else if (method === "Network.requestWillBeSent") {
+        this.handleNetworkRequest(source.tabId, params as Parameters<PassiveCapture["request"]>[0]);
+      } else if (method === "Network.responseReceived") {
+        if (this.recording && source.tabId === this.attachedTabId) this.capture.response(params as Parameters<PassiveCapture["response"]>[0]);
+      } else if (method === "Network.loadingFinished") {
+        const event = params as {requestId?: unknown; timestamp?: unknown};
+        if (this.recording && source.tabId === this.attachedTabId) this.capture.finish(event.requestId,event.timestamp);
       } else if (method === "Runtime.consoleAPICalled") {
         this.handleConsoleIssue(
           source.tabId,
@@ -76,6 +86,8 @@ export class ChromeNetworkAdapter {
           params as Record<string, unknown>,
         );
       } else if (method === "Network.loadingFailed") {
+        const event = params as {requestId?: unknown; timestamp?: unknown};
+        if (this.recording && source.tabId === this.attachedTabId) this.capture.finish(event.requestId,event.timestamp);
         this.handleNetworkIssue(
           source.tabId,
           params as Record<string, unknown>,
@@ -85,6 +97,9 @@ export class ChromeNetworkAdapter {
 
     chrome.debugger.onDetach.addListener((source) => {
       if (source.tabId != null && this.session.detach(source.tabId)) {
+        this.capture.stop();
+        this.networkEnabled = this.fetchEnabled = this.runtimeEnabled = false;
+        this.responseTasks.clear();
         this.rules = [];
         this.scenarioId = undefined;
         this.applicationCounts = new Map();
@@ -126,7 +141,7 @@ export class ChromeNetworkAdapter {
   }
 
   getRecordedRequests(): RecordedRequest[] {
-    return [...this.recordedRequests];
+    return this.capture.list();
   }
 
   getRecordedEvents(): RecordedEvent[] {
@@ -172,8 +187,7 @@ export class ChromeNetworkAdapter {
   }
 
   clearRecordedRequests(): void {
-    this.recordedRequests = [];
-    this.recordedRequestIds.clear();
+    this.capture.clear();
     this.recordedEvents = [];
   }
 
@@ -198,10 +212,7 @@ export class ChromeNetworkAdapter {
   ): void {
     if (this.restoredRecordedRequests) return;
     this.restoredRecordedRequests = true;
-    this.recordedRequests = requests.slice(-MAX_RECORDED_REQUESTS);
-    this.recordedRequestIds = new Set(
-      this.recordedRequests.map((request) => request.id),
-    );
+    this.capture.restore(requests);
     this.recordedEvents = events.slice(-MAX_RECORDED_EVENTS);
   }
 
@@ -254,6 +265,7 @@ export class ChromeNetworkAdapter {
     // Do not let delayed work from a previous document affect the new one.
     void this.clearPendingTimeouts(tabId);
     this.responseQueues.clear();
+    this.capture.navigate();
     this.resetDiscoveredData();
   }
 
@@ -285,9 +297,7 @@ export class ChromeNetworkAdapter {
       try {
         await chrome.debugger.attach({ tabId }, "1.3");
         this.session.attach(tabId);
-        await chrome.debugger.sendCommand({ tabId }, "Fetch.enable", {
-          patterns: [{ requestStage: "Request" }, { requestStage: "Response" }],
-        });
+
       } catch (error) {
         await this.stopNow();
         console.warn("FaultLab could not attach to the selected tab", error);
@@ -304,10 +314,28 @@ export class ChromeNetworkAdapter {
       this.applicationCounts = new Map();
       this.responseQueues.clear();
     }
+    const wasRecording = this.recording;
     this.session.configure({ recording, monitoring, injection: !!scenarioId }, !sameRules);
+    if (recording && !wasRecording) this.capture.start(crypto.randomUUID());
+    if (!recording && wasRecording) this.capture.stop();
     try {
+      if (!this.networkEnabled) {
+        await chrome.debugger.sendCommand({tabId}, "Network.enable", {maxPostDataSize: 16384});
+        this.networkEnabled = true;
+      }
       if (!sameRules) {
         await this.clearPendingTimeouts(tabId);
+        if (!scenarioId && this.fetchEnabled) {
+          await Promise.allSettled([...this.responseTasks]);
+          await chrome.debugger.sendCommand({tabId}, "Fetch.disable");
+          this.fetchEnabled = false;
+        }
+        if (scenarioId && !this.fetchEnabled) {
+          await chrome.debugger.sendCommand({tabId}, "Fetch.enable", {
+            patterns: [{requestStage:"Request"},{requestStage:"Response"}],
+          });
+          this.fetchEnabled = true;
+        }
         const throttle = rules.find(
           (rule) =>
             rule.enabled &&
@@ -333,9 +361,12 @@ export class ChromeNetworkAdapter {
               },
         );
       }
-      if (monitoring) {
+      if (monitoring && !this.runtimeEnabled) {
         await chrome.debugger.sendCommand({ tabId }, "Runtime.enable");
-        await chrome.debugger.sendCommand({ tabId }, "Network.enable");
+        this.runtimeEnabled = true;
+      } else if (!monitoring && this.runtimeEnabled) {
+        await chrome.debugger.sendCommand({tabId}, "Runtime.disable");
+        this.runtimeEnabled = false;
       }
       if (!this.session.sameAttachment(token)) throw new Error("Debugger detached during configuration");
       this.scenarioId = scenarioId;
@@ -355,7 +386,13 @@ export class ChromeNetworkAdapter {
     const tabId = this.attachedTabId;
     if (tabId == null) { await this.clearPendingTimeouts(); return; }
     this.session.configure({ recording: false, monitoring: false, injection: false }, true);
+    this.capture.stop();
     await this.clearPendingTimeouts(tabId);
+    if (this.fetchEnabled) {
+      await Promise.allSettled([...this.responseTasks]);
+      try { await chrome.debugger.sendCommand({tabId},"Fetch.disable"); }
+      catch (error) { console.warn("FaultLab could not disable interception",error); }
+    }
     try {
       await chrome.debugger.sendCommand(
         { tabId },
@@ -376,8 +413,24 @@ export class ChromeNetworkAdapter {
       console.warn("FaultLab could not detach from the selected tab", error);
     } finally {
       this.session.detach(tabId);
+      this.networkEnabled = this.fetchEnabled = this.runtimeEnabled = false;
+      this.responseTasks.clear();
       this.resetDiscoveredData();
     }
+  }
+
+  private observeEndpoint(url: string, operation?: string): void {
+    const endpoint = url.length <= 4000 ? normalizeEndpoint(url) : undefined;
+    if(endpoint && this.observedUrls.size < 500) this.observedUrls.add(endpoint);
+    if(operation && /^[_A-Za-z][_0-9A-Za-z]{0,99}$/.test(operation) && this.observedGraphqlOperations.size < 500) this.observedGraphqlOperations.add(operation);
+  }
+
+  private handleNetworkRequest(tabId: number, event: Parameters<PassiveCapture["request"]>[0]): void {
+    if (this.attachedTabId !== tabId || !event.request || typeof event.request.url !== "string") return;
+    const post = event.request.postData;
+    const operation = typeof post === "string" && post.length <= 16384 ? getGraphqlOperationName(post) : undefined;
+    this.observeEndpoint(event.request.url,operation);
+    if(this.recording) this.capture.request(event);
   }
 
   private async handleRequest(
@@ -392,29 +445,14 @@ export class ChromeNetworkAdapter {
       const graphqlOperationName = getGraphqlOperationName(
         event.request.postData,
       );
-      const endpoint = normalizeEndpoint(event.request.url);
-      const recordedId = `${tabId}:${token.attachment}:${event.requestId}`;
-      if (this.recording && !this.recordedRequestIds.has(recordedId)) {
-        this.recordedRequestIds.add(recordedId);
-        this.recordedRequests.push({
-          id: recordedId,
-          url: event.request.url,
-          method: event.request.method.toUpperCase(),
-          resourceType: event.resourceType?.toLowerCase(),
-          graphqlOperationName,
-        });
-        if (this.recordedRequests.length > MAX_RECORDED_REQUESTS) {
-          const removed = this.recordedRequests.shift();
-          if (removed) this.recordedRequestIds.delete(removed.id);
-        }
-      }
-      if (endpoint) this.observedUrls.add(endpoint);
-      if (graphqlOperationName) {
-        this.observedGraphqlOperations.add(graphqlOperationName);
-      }
+      // Keep legacy discovery for requests paused before Network events arrive.
+      // Recorder entries come exclusively from the passive Network domain.
+      this.observeEndpoint(event.request.url,graphqlOperationName);
 
       if (event.responseStatusCode != null) {
-        await this.handleResponse(tabId, event, token, graphqlOperationName);
+        const task = this.handleResponse(tabId,event,token,graphqlOperationName);
+        this.responseTasks.add(task);
+        try { await task; } finally { this.responseTasks.delete(task); }
         return;
       }
 

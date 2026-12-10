@@ -883,7 +883,7 @@ function App() {
                         {request.method} {request.url}
                       </b>
                       <em>
-                        {[request.resourceType, request.graphqlOperationName]
+                        {[request.resourceType, request.graphqlOperationName, request.status, request.durationMs === undefined ? undefined : `${request.durationMs} ms`]
                           .filter(Boolean)
                           .join(" · ") || "request"}
                       </em>

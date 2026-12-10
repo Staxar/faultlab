@@ -77,6 +77,8 @@ export interface RecordedRequest {
   method: string;
   resourceType?: string;
   graphqlOperationName?: string;
+  status?: number;
+  durationMs?: number;
 }
 
 export type RecordedEvent =
