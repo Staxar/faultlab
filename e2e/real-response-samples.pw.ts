@@ -1,6 +1,5 @@
 import {test,expect,chromium,type Page,type Worker} from "@playwright/test";
 import {createServer} from "node:http";
-import {readFile} from "node:fs/promises";
 import path from "node:path";
 import type {RecordedRequest} from "../packages/core/src/index";
 
@@ -68,10 +67,22 @@ test("[FL-004-02] opt-in reads real selected JSON, clears UI and storage remains
     const storage=()=>worker.evaluate(async()=>await chrome.storage.local.get(null));
     expect(JSON.stringify(await storage())).not.toContain(secret);
     await panel.getByRole("button",{name:"Error Observatory",exact:true}).click();
-    const download=panel.waitForEvent("download");
-    await panel.getByRole("button",{name:"Export Markdown"}).click();
-    const file=await (await download).path();
-    expect(await readFile(file,"utf8")).not.toContain(secret);
+    // Inspect the actual Blob passed to the browser download boundary. Chromium
+    // extension-page downloads do not reliably emit Playwright Page.download.
+    // Keep the real export handler and object URL creation; assert the payload.
+    await panel.evaluate(()=>{
+      const original=URL.createObjectURL.bind(URL);
+      const exported:{text?:string}={};
+      Object.assign(globalThis,{exportedMarkdown:exported});
+      URL.createObjectURL=(blob:Blob|MediaSource)=>{
+        if(blob instanceof Blob)void blob.text().then(text=>{exported.text=text;});
+        return original(blob);
+      };
+    });
+    await panel.getByRole("button",{name:"Export Markdown"}).click({timeout:8000});
+    const readExport=()=>panel.evaluate(()=> (globalThis as unknown as {exportedMarkdown:{text?:string}}).exportedMarkdown.text);
+    await expect.poll(readExport).toContain("# FaultLab Error Observatory");
+    expect(await readExport()).not.toContain(secret);
     await panel.getByRole("button",{name:"Network Recorder",exact:true}).click();
     await panel.getByRole("button",{name:"Clear response samples",exact:true}).click();
     await expect(panel.getByLabel("Captured JSON response")).toHaveCount(0);
