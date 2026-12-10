@@ -7,9 +7,9 @@ import { normalizeRuntimeState } from "../apps/extension/src/background/persiste
 
 describe("delivery quality contracts", () => {
   it("[FL-001-01] lint rejects unsafe constructs and allows compliant code", () => {
-    expect(lintSource("fixture.ts", "debugger; eval('x'); new Function('x');")).toEqual(expect.arrayContaining([
-      expect.stringContaining("no-debugger"), expect.stringContaining("no-dynamic-code"),
-    ]));
+    expect(lintSource("fixture.ts", "debugger; eval('x'); new Function('x');")).toEqual([
+      expect.stringContaining("no-debugger"), expect.stringContaining("no-dynamic-code"), expect.stringContaining("no-dynamic-code"),
+    ]);
     expect(lintSource("fixture.ts", "// @ts-ignore\nconst x = 1;")).toEqual([expect.stringContaining("no-typecheck-suppression")]);
     expect(lintSource("fixture.ts", "const value: string = 'debugger; eval(x)';\nexport {value};")).toEqual([]);
   });
@@ -37,7 +37,7 @@ describe("delivery quality contracts", () => {
     const restored = normalizeRuntimeState({
       enabled:true, activeScenarioId:"invalid", scenarios:[withoutBuiltIn, malformed, legacy],
       recorder:{active:true,tabId:-1,requests:[{id:"r",url:"http://example.test/",method:"GET",body:"sentinel"},{id:"bad",url:"x".repeat(4001),method:"GET"}]},
-      errorMonitor:{active:true,tabId:NaN,injections:[{id:"i",timestamp:1,tabId:2,url:"http://example.test/",method:"GET",ruleId:"rule",action:"error",responseBody:"sentinel"}]},
+      errorMonitor:{active:true,tabId:NaN,issues:[{id:"bad-type",timestamp:1,tabId:2,type:{toString:0},message:"bad"}],injections:[{id:"i",timestamp:1,tabId:2,url:"http://example.test/",method:"GET",ruleId:"rule",action:"error",responseBody:"sentinel"}]},
     });
     expect(restored).not.toBeNull();
     expect(restored?.enabled).toBe(false);
@@ -49,6 +49,7 @@ describe("delivery quality contracts", () => {
     expect(restored?.errorMonitor.active).toBe(false);
     expect(restored?.recorder.requests).toHaveLength(1);
     expect(restored?.errorMonitor.injections).toHaveLength(1);
+    expect(restored?.errorMonitor.issues).toEqual([]);
     expect(JSON.stringify(restored)).not.toContain("sentinel");
   });
 });

@@ -2,7 +2,6 @@ import {
   defaultScenarios,
   createScenarioFromRecordedRequests,
   validateScenario,
-  type RecordedEvent,
   type InvestigationNote,
   type Scenario,
   type RuntimeMessage,
@@ -10,6 +9,7 @@ import {
 } from "@faultlab/core";
 import { ChromeNetworkAdapter } from "./background/network-adapter";
 import { isRuntimeMessage } from "./shared/messages";
+import { isScenarioPayload, MAX_RULES } from "./shared/scenario-contract";
 import { normalizeRuntimeState } from "./background/persisted-state";
 
 const KEY = "faultlab.runtime";
@@ -709,6 +709,7 @@ chrome.runtime.onMessage.addListener(
         );
         const validationError = validateScenario(scenario);
         if (validationError) return { ok: false, error: validationError };
+        if (!isScenarioPayload(scenario)) return { ok: false, error: `Generated scenario exceeds supported contract limits (maximum ${MAX_RULES} rules)` };
         const next = { ...state, scenarios: [...state.scenarios, scenario] };
         await chrome.storage.local.set({ [KEY]: next });
         return { ok: true, state: next };

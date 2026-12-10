@@ -74,7 +74,7 @@ function normalizeDetectedIssue(value: unknown): DetectedIssue | null {
     return null;
   if (
     !["console", "network", "runtime", "unhandledrejection"].includes(
-      String(value.type),
+      typeof value.type === "string" ? value.type : "",
     )
   )
     return null;
@@ -175,7 +175,7 @@ export function normalizeRuntimeState(value: unknown): RuntimeState | null {
   const defaultIds = new Set(defaultScenarios.map((scenario) => scenario.id));
   const scenarios: Scenario[] = [];
   const scenarioIds = new Set<string>();
-  for (const candidate of value.scenarios.slice(0, MAX_PERSISTED_ITEMS)) {
+  for (const candidate of value.scenarios) {
     const scenario = normalizeScenario(candidate, defaultIds);
     if (scenario && !scenarioIds.has(scenario.id)) {
       scenarioIds.add(scenario.id);
