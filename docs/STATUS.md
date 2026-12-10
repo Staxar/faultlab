@@ -10,7 +10,7 @@ FL-002 accepted: [PR #27](https://github.com/Staxar/faultlab/pull/27), merge `86
 
 FL-003 accepted: [PR #28](https://github.com/Staxar/faultlab/pull/28), merge `8344d59516f45ee30856f27718dbc31070461ec0`, [master CI](https://github.com/Staxar/faultlab/actions/runs/48647947449). 27 Vitest, 17 Playwright, 7 validator tests.
 
-FL-004 active: opt-in response samples from completed Fetch/XHR JSON, volatile cache with limits and stale-result rejection, explicit unavailable reasons, read-only Recorder preview. No raw bodies in RuntimeState, storage or report inputs. Exact-head tests pending. Full Explorer/tree/editor remain later milestones.
+FL-004 active: opt-in response samples from completed Fetch/XHR JSON, volatile cache with limits and stale-result rejection, explicit unavailable reasons, read-only Recorder preview. No raw bodies in RuntimeState, storage or report inputs. Prior CI: 28 Vitest, 7 validator tests, 18/19 Playwright; trace proved the idle panel failed to refresh after external recording activation, before export. Fixed idle/view state synchronization; exact-head revalidation pending. Full Explorer/tree/editor remain later milestones.
 
 ## Data Overrides 2.0
 

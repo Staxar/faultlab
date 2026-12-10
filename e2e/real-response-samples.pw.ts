@@ -53,7 +53,9 @@ test("[FL-004-02] opt-in reads real selected JSON, clears UI and storage remains
     expect(await sample(panel,before)).toEqual({state:"unavailable",reason:"disabled"});
     expect(await worker.evaluate(()=> (globalThis as unknown as {sampleCommands:string[]}).sampleCommands)).not.toContain("Network.getResponseBody");
     await panel.getByRole("button",{name:"Network Recorder",exact:true}).click();
-    await panel.getByRole("button",{name:"Enable response capture",exact:true}).click();
+    // Panel was opened before recording was started by another runtime caller.
+    await expect(panel.getByRole("button",{name:"Stop recording",exact:true})).toBeVisible();
+    await panel.getByRole("button",{name:"Enable response capture",exact:true}).click({timeout:8000});
     await expect(panel.getByRole("button",{name:"Disable response capture",exact:true})).toBeVisible();
     expect(await sample(panel,before)).toMatchObject({reason:"not-captured"});
     const received=await fetchBody(target,"selected");
