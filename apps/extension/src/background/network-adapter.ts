@@ -2,6 +2,8 @@ import {
   applyJsonMutations,
   collectJsonPaths,
   getGraphqlOperationName,
+  getSequenceReplacement,
+  isResponseAction,
   matchesRule,
   shouldApply,
   type FaultRule,
@@ -9,8 +11,10 @@ import {
   type FaultInjection,
   type RecordedEvent,
   type RecordedRequest,
+  type ResponseAction,
 } from "@faultlab/core";
 
+const MAX_PENDING_SEQUENCE_RESPONSES = 16;
 const MAX_MUTATION_BODY_BYTES = 5 * 1024 * 1024;
 const MAX_RECORDED_REQUESTS = 500;
 const MAX_RECORDED_EVENTS = 500;
@@ -40,6 +44,7 @@ export class ChromeNetworkAdapter {
   private observedUrls = new Set<string>();
   private observedGraphqlOperations = new Set<string>();
   private observedJsonPaths = new Set<string>();
+  private responseQueues = new Map<string, { tail: Promise<void>; pending: number }>();
   private applicationCounts = new Map<string, number>();
   private recording = false;
   private recordedRequests: RecordedRequest[] = [];
@@ -83,6 +88,7 @@ export class ChromeNetworkAdapter {
         this.monitoring = false;
         this.scenarioId = undefined;
         this.applicationCounts = new Map();
+        this.responseQueues.clear();
         this.clearPendingTimeouts();
       }
     });
@@ -315,6 +321,7 @@ export class ChromeNetworkAdapter {
       if (!sameRules) {
         this.clearPendingTimeouts(tabId);
         this.applicationCounts = new Map();
+        this.responseQueues.clear();
       }
       this.recording = recording;
       this.monitoring = monitoring;
@@ -333,6 +340,7 @@ export class ChromeNetworkAdapter {
     this.monitoring = false;
     this.scenarioId = undefined;
     this.applicationCounts = new Map();
+    this.responseQueues.clear();
     this.clearPendingTimeouts();
     if (this.attachedTabId == null) return;
     const tabId = this.attachedTabId;
@@ -397,7 +405,7 @@ export class ChromeNetworkAdapter {
       const rule = this.rules.find(
         (candidate) =>
           candidate.action.type !== "throttle" &&
-          candidate.action.type !== "mutate" &&
+          !isResponseAction(candidate.action) &&
           this.hasRemainingApplications(candidate) &&
           matchesRule(candidate, {
             url: event.request.url,
@@ -516,8 +524,8 @@ export class ChromeNetworkAdapter {
       this.continuePausedRequest(tabId, event, true);
     const rule = this.rules.find(
       (candidate) =>
-        candidate.action.type === "mutate" &&
-        this.hasRemainingApplications(candidate) &&
+        isResponseAction(candidate.action) &&
+        (candidate.action.type === "sequence" || this.hasRemainingApplications(candidate)) &&
         matchesRule(candidate, {
           url: event.request.url,
           method: event.request.method,
@@ -528,17 +536,61 @@ export class ChromeNetworkAdapter {
 
     if (
       !rule ||
-      rule.action.type !== "mutate" ||
-      !shouldApply(rule.action.probability)
+      !isResponseAction(rule.action) ||
+      !shouldApply(rule.action.probability) ||
+      event.request.method === "HEAD" ||
+      [204, 205, 304].includes(event.responseStatusCode ?? 0)
     ) {
       await continueResponse();
       return;
     }
 
+    const { action } = rule;
     const applicationCounts = this.applicationCounts;
+    if (action.type === "mutate") {
+      await this.applyResponseRule(tabId, event, rule, action, applicationCounts);
+      return;
+    }
+
+    // Serialize body reads and fulfillment for each sequence in response interception order.
+    let queue = this.responseQueues.get(rule.id);
+    if (!queue) {
+      queue = { tail: Promise.resolve(), pending: 0 };
+      this.responseQueues.set(rule.id, queue);
+    }
+    if (queue.pending >= MAX_PENDING_SEQUENCE_RESPONSES) {
+      await continueResponse();
+      return;
+    }
+    queue.pending += 1;
+    const operation = queue.tail.then(() =>
+      this.applyResponseRule(tabId, event, rule, action, applicationCounts),
+    );
+    queue.tail = operation.catch(() => undefined);
+    try {
+      await operation;
+    } finally {
+      queue.pending -= 1;
+      if (!queue.pending && this.responseQueues.get(rule.id) === queue) {
+        this.responseQueues.delete(rule.id);
+      }
+    }
+  }
+
+  private async applyResponseRule(
+    tabId: number,
+    event: RequestPausedEvent,
+    rule: FaultRule,
+    action: ResponseAction,
+    applicationCounts: Map<string, number>,
+  ): Promise<void> {
+    if (this.attachedTabId !== tabId) return;
+    const continueResponse = () => this.continuePausedRequest(tabId, event, true);
+    const completed = applicationCounts.get(rule.id) ?? 0;
     if (
-      event.request.method === "HEAD" ||
-      [204, 205, 304].includes(event.responseStatusCode ?? 0)
+      applicationCounts !== this.applicationCounts ||
+      !this.hasRemainingApplications(rule) ||
+      (action.type === "sequence" && completed >= action.bodies.length)
     ) {
       await continueResponse();
       return;
@@ -569,22 +621,25 @@ export class ChromeNetworkAdapter {
       return;
     }
 
+    if (applicationCounts !== this.applicationCounts || !this.hasRemainingApplications(rule)) {
+      await continueResponse();
+      return;
+    }
+
     for (const path of collectJsonPaths(responseBody)) {
       if (this.observedJsonPaths.size >= 2000) break;
       this.observedJsonPaths.add(path);
     }
 
-    const mutatedBody = applyJsonMutations(responseBody, rule.action.mutations);
-    if (
-      mutatedBody === responseBody ||
-      applicationCounts !== this.applicationCounts ||
-      !this.hasRemainingApplications(rule)
-    ) {
+    const mutatedBody = action.type === "sequence"
+      ? getSequenceReplacement(action, completed, responseBody)
+      : applyJsonMutations(responseBody, action.mutations);
+    if (mutatedBody === undefined || (action.type === "mutate" && mutatedBody === responseBody)) {
       await continueResponse();
       return;
     }
 
-    this.recordApplication(rule);
+    if (action.type === "mutate") this.recordApplication(rule);
     try {
       await chrome.debugger.sendCommand({ tabId }, "Fetch.fulfillRequest", {
         requestId: event.requestId,
@@ -594,10 +649,11 @@ export class ChromeNetworkAdapter {
         body: encodeBase64Utf8(mutatedBody),
       });
       if (applicationCounts === this.applicationCounts) {
+        if (action.type === "sequence") applicationCounts.set(rule.id, completed + 1);
         this.recordFaultInjection(tabId, event, rule);
       }
     } catch (error) {
-      if (rule.maxApplications !== undefined) {
+      if (action.type === "mutate" && rule.maxApplications !== undefined) {
         applicationCounts.set(rule.id, (applicationCounts.get(rule.id) ?? 1) - 1);
       }
       console.warn("FaultLab could not fulfill the mutated response", error);

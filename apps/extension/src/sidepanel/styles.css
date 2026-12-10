@@ -732,3 +732,19 @@ summary:focus-visible {
 .export-scenario {
   margin-inline-end: auto;
 }
+
+.sequence-step {
+  border: 1px solid #343640;
+  border-radius: 8px;
+  padding: 8px;
+}
+
+.sequence-step textarea {
+  font-family: ui-monospace, monospace;
+}
+
+.sequence-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

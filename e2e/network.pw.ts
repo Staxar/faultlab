@@ -6,11 +6,19 @@ test('real extension changes HTTP status and JSON then restores original respons
   let delayedRequests = 0;
   const server = createServer((req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    const { pathname } = url;
     if (pathname === '/api/delayed') delayedRequests += 1;
     if (['/api/product', '/api/delayed'].includes(pathname)) {
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ id: 42, name: 'Test product', price: 129 }));
+    } else if (pathname === '/api/sequence') {
+      res.statusCode = 202;
+      const isText = url.searchParams.has('text');
+      res.setHeader('Content-Type', isText ? 'text/plain' : 'application/json');
+      const respond = () => res.end(isText ? 'upstream text' : '{"step":"original"}');
+      if (url.searchParams.has('slow')) setTimeout(respond, 150);
+      else respond();
     } else if (['/graphql', '/graphql-alt'].includes(pathname) && req.method === 'POST') {
       req.resume();
       req.on('end', () => {
@@ -216,6 +224,45 @@ test('real extension changes HTTP status and JSON then restores original respons
       expect(await graphql('Product')).toEqual(unchanged);
       await deactivate();
       await monitor(false);
+      const sequenceScenario = {
+        id: 'response-sequence',
+        name: 'Response sequence',
+        description: '',
+        builtIn: false,
+        rules: [{
+          id: 'sequence-rule',
+          name: 'Change product state',
+          enabled: true,
+          matcher: { urlEndpoint: `http://127.0.0.1:${address.port}/api/sequence` },
+          action: {
+            type: 'sequence',
+            probability: 1,
+            bodies: ['{"step":"original"}', '{"step":"ready"}'],
+          },
+        }],
+      };
+      const saveSequence = await panel.evaluate(value => chrome.runtime.sendMessage({
+        type: 'CREATE_SCENARIO', scenario: value,
+      }), sequenceScenario);
+      expect(saveSequence.ok, saveSequence.error).toBe(true);
+      const sequenceRequest = (query = '') => target.evaluate(async search => {
+        const response = await fetch('/api/sequence' + search);
+        return { status: response.status, text: await response.text() };
+      }, query);
+      const originalSequence = { status: 202, text: '{"step":"original"}' };
+      const readySequence = { status: 202, text: '{"step":"ready"}' };
+      await activate(sequenceScenario.id);
+      expect(await sequenceRequest('?text')).toEqual({ status: 202, text: 'upstream text' });
+      const [slow, fast] = await Promise.all([sequenceRequest('?slow'), sequenceRequest()]);
+      expect(fast).toEqual(originalSequence);
+      expect(slow).toEqual(readySequence);
+      expect(await sequenceRequest()).toEqual(originalSequence);
+      await deactivate();
+      await activate(sequenceScenario.id);
+      expect(await sequenceRequest()).toEqual(originalSequence);
+      expect(await sequenceRequest()).toEqual(readySequence);
+      await deactivate();
+      expect(await sequenceRequest()).toEqual(originalSequence);
     } finally { await context.close(); }
   } finally { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
 });

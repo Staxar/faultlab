@@ -39,3 +39,12 @@ request identity is introduced.
 Investigation notes are persisted as bounded text and optional JPEG data URLs under the same local runtime
 state. Markdown formatting and PDF print markup are generated in the Side Panel; no report data is sent to
 a server.
+
+## Response sequences
+
+The adapter queues sequence responses per rule in response interception order, with up to 16 pending
+responses per rule. Further responses pass through until capacity returns. A step advances only after Chrome
+fulfills a readable JSON response, including when the configured body equals the upstream body. A sequence
+that reaches its last body or application limit continues the original responses for its matcher. An inactive
+or reconfigured scenario discards its cursor. Queue jobs from earlier activations continue their paused
+responses when the debugger remains attached.

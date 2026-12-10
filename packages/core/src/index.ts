@@ -18,8 +18,33 @@ export type RuleAction =
       uploadKbps: number;
       probability: number;
     }
-  | { type: "mutate"; mutations: JsonMutation[]; probability: number }
+  | ResponseAction
   | { type: "offline"; probability: number };
+
+export type ResponseAction =
+  | { type: "mutate"; mutations: JsonMutation[]; probability: number }
+  | { type: "sequence"; bodies: string[]; probability: number };
+
+export const MAX_SEQUENCE_BODIES = 20;
+
+export function isResponseAction(action: RuleAction): action is ResponseAction {
+  return action.type === "mutate" || action.type === "sequence";
+}
+
+export function getSequenceReplacement(
+  action: Extract<ResponseAction, { type: "sequence" }>,
+  completed: number,
+  originalBody: string,
+): string | undefined {
+  const replacement = action.bodies[completed];
+  if (replacement === undefined) return undefined;
+  try {
+    JSON.parse(originalBody);
+    return replacement;
+  } catch {
+    return undefined;
+  }
+}
 
 export interface RequestMatcher {
   urlIncludes?: string;
@@ -324,7 +349,7 @@ export function validateScenario(scenario: Scenario): string | null {
     ) {
       return "Matcher contains an unsupported resource type";
     }
-    if (!["error", "delay", "timeout", "throttle", "mutate", "offline"].includes(rule.action.type)) {
+    if (!["error", "delay", "timeout", "throttle", "mutate", "sequence", "offline"].includes(rule.action.type)) {
       return "Unsupported rule action";
     }
     const probability = rule.action.probability;
@@ -371,6 +396,22 @@ export function validateScenario(scenario: Scenario): string | null {
         rule.action.uploadKbps > 50000)
     ) {
       return "Bandwidth must be between 1 and 50000 KB/s";
+    }
+    if (rule.action.type === "sequence") {
+      const { bodies } = rule.action;
+      if (!Array.isArray(bodies) || bodies.length < 2 || bodies.length > MAX_SEQUENCE_BODIES) {
+        return `A response sequence needs 2 to ${MAX_SEQUENCE_BODIES} JSON bodies`;
+      }
+      for (const [index, body] of bodies.entries()) {
+        try {
+          parseOverrideJson(body);
+        } catch (error) {
+          const message = error instanceof SyntaxError
+            ? "Enter valid replacement JSON"
+            : (error as Error).message;
+          return `Response ${index + 1} · ${message}`;
+        }
+      }
     }
     if (rule.action.type === "mutate") {
       if (rule.action.mutations.length === 0)

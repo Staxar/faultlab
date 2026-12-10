@@ -39,3 +39,15 @@ scenario's existing application counts and throttle settings.
 The new Chromium regression reproduced a timeout after deactivation on the previous build. It passed
 with the fix and confirmed the paused request reached the server exactly once. Frozen install,
 typecheck, 21 unit tests, production build and all 10 Playwright tests passed.
+
+## Deterministic response sequences
+
+A sequence rule serves 2–20 authored JSON bodies in response interception order. Successful
+fulfillment advances the cursor, including for a replacement equal to the original body. The rule
+preserves the upstream status and passes through after exhaustion or its application limit. Non-JSON
+responses leave the cursor in place. Reactivation starts at the first response. The adapter bounds the
+queue to 16 pending responses per rule. Sequence files use format version 3.
+
+Frozen install, typecheck, 23 unit tests, production build and all 11 Playwright tests passed. Real
+Chromium verified concurrent ordering, non-JSON passthrough, exhaustion, reactivation and restoration.
+Playwright verified editing, reordering and version 3 import/export at 320 px.
