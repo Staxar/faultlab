@@ -70,6 +70,15 @@ test("[FL-002-03] stopping injection releases one held request while recording r
   await fixture(async(panel,target,url,count)=>{
     await ok(panel,{type:"START_RECORDING"});
     await ok(panel,{type:"START_ERROR_MONITORING"});
+    const probe=()=>panel.evaluate(async url=>{
+      const tab=(await chrome.tabs.query({})).find(t=>t.url===url);
+      if(tab?.id==null)throw new Error("Missing session target");
+      try {
+        await chrome.debugger.sendCommand({tabId:tab.id},"Runtime.evaluate",{expression:"1"});
+        return {ok:true};
+      }catch(error){return {ok:false,error:String(error)};}
+    },url);
+    expect(await probe()).toEqual({ok:true});
     await ok(panel,{type:"CREATE_SCENARIO",scenario:{id:"held",name:"Held request",description:"",builtIn:false,rules:[{id:"hold",name:"Hold",enabled:true,matcher:{urlEndpoint:url+"api"},action:{type:"timeout",timeoutMs:10000,probability:1}}]}});
     await ok(panel,{type:"ACTIVATE_SCENARIO",scenarioId:"held"});
     const waiting=request(target);
@@ -88,7 +97,8 @@ test("[FL-002-03] stopping injection releases one held request while recording r
     await ok(panel,{type:"STOP_ERROR_MONITORING"});
     expect(await request(target)).toEqual(original);
     expect(count()).toBe(3);
-    const attached=await panel.evaluate(async()=> (await chrome.debugger.getTargets()).filter(t=>t.attached));
-    expect(attached).toHaveLength(0);
+    // getTargets().attached also includes Playwright's own CDP connection.
+    // Probe the extension-owned session instead; only its own attachment grants access.
+    expect(await probe()).toEqual({ok:false,error:expect.stringMatching(/not attached/i)});
   });
 });
