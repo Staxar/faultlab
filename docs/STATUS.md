@@ -13,3 +13,7 @@ Base: `master` at `3fb2bb8`. PRs #18 and #19 are merged. GitHub reported a succe
 See [ROADMAP.md](ROADMAP.md) for queued work.
 
 Validation at this milestone: frozen install with pnpm 10.15.0, workspace typecheck, 20 Vitest tests, Vite production build and 7 Playwright tests passed. Real Chromium verified Fetch/XHR, selective GraphQL matching, preserved HTTP status, one successful mutation across concurrent requests, reactivation and restoration. Playwright also verified recorder-to-editor authoring, validation, preview and local persistence.
+
+## Side panel
+
+Scenarios, Data Overrides, Network Recorder and Error Observatory have dedicated views. The active scenario and stop button stay visible while switching views. The scenario editor uses a native dialog for modal focus and Escape dismissal. Frozen install, typecheck, 20 unit tests, build and 8 Playwright tests passed. Playwright checked focus recovery after Escape and no horizontal overflow at 320 px.

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   createScenarioFromRecordedRequests,
@@ -69,6 +69,9 @@ const ACTION_TYPES: RuleAction["type"][] = [
   "offline",
   "mutate",
 ];
+const VIEWS = ["Scenarios", "Data Overrides", "Network Recorder", "Error Observatory"] as const;
+type View = (typeof VIEWS)[number];
+
 type FindingFilter = "all" | DetectedIssue["type"] | "correlated";
 
 function createAction(type: RuleAction["type"]): RuleAction {
@@ -219,8 +222,35 @@ function MutationPreview({ mutations }: { mutations: JsonMutation[] }) {
   );
 }
 
+function EditorDialog({ children, onCancel }: {
+  children: React.ReactNode;
+  onCancel: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="editor-dialog"
+      aria-labelledby="editor-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        ref.current?.close();
+        onCancel();
+      }}
+    >
+      {children}
+    </dialog>
+  );
+}
+
 function App() {
   const [state, setState] = useState(empty);
+  const [view, setView] = useState<View>("Scenarios");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Scenario | null>(null);
@@ -531,7 +561,18 @@ function App() {
   };
   const openNewEditor = () => {
     setError(null);
-    setDraft(createCustomScenario());
+    const scenario = createCustomScenario();
+    if (view === "Data Overrides") {
+      scenario.name = "New data override";
+      scenario.description = "";
+      scenario.rules[0].name = "Response override";
+      scenario.rules[0].action = {
+        type: "mutate",
+        probability: 1,
+        mutations: [{ op: "set", path: "", json: "" }],
+      };
+    }
+    setDraft(scenario);
   };
   const saveDraft = async () => {
     if (!draft) return;
@@ -545,6 +586,8 @@ function App() {
       ? { type: "UPDATE_SCENARIO", scenario: draft }
       : { type: "CREATE_SCENARIO", scenario: draft };
     if (await refresh(message)) {
+      const hasOverrides = draft.rules.some(({ action }) => action.type === "mutate");
+      setView(hasOverrides ? "Data Overrides" : "Scenarios");
       setDraft(null);
     }
   };
@@ -606,38 +649,71 @@ function App() {
       ]
     : [];
   const jsonPathOptions = discoveredData?.jsonPaths.filter(Boolean) ?? [];
+  const activeScenario = state.scenarios.find(({ id }) => id === state.activeScenarioId);
+  const showingOverrides = view === "Data Overrides";
+  const scenarioView = view === "Scenarios" || showingOverrides;
+  const visibleScenarios = state.scenarios.filter(({ rules }) =>
+    rules.some(({ action }) => action.type === "mutate") === showingOverrides,
+  );
   return (
     <main className="app">
       {import.meta.env.DEV && (
         <div className="dev-banner">Local development mode · Chrome APIs mocked</div>
       )}
-      <header>
-        <div>
-          <small>FAILURE INJECTION</small>
-          <h1>FaultLab</h1>
-        </div>
+      <header className="app-header">
+        <h1>FaultLab</h1>
         <button
           className={state.enabled ? "power on" : "power"}
+          type="button"
+          aria-label="Enable interception"
+          aria-pressed={state.enabled}
           disabled={loading}
           onClick={() =>
             void refresh({ type: "SET_ENABLED", enabled: !state.enabled })
           }
         >
-          {state.enabled ? "ON" : "OFF"}
+          {state.enabled ? "On" : "Off"}
         </button>
       </header>
       <div className="status">
-        <i className={state.enabled ? "dot active" : "dot"} />
-        {loading
-          ? "Loading FaultLab state"
-          : state.enabled
-            ? "Fault injection enabled"
-            : "Fault injection disabled"}
+        <div role="status" className="status-message">
+          <i className={state.enabled ? "dot active" : "dot"} aria-hidden="true" />
+          <span>
+            {loading
+              ? "Loading FaultLab state"
+              : !state.enabled
+                ? "Fault injection disabled"
+                : activeScenario
+                  ? `Active · ${activeScenario.name}`
+                  : "Fault injection enabled"}
+          </span>
+        </div>
+        {state.enabled && activeScenario && (
+          <button
+            className="secondary"
+            type="button"
+            onClick={() => void refresh({ type: "DEACTIVATE_SCENARIO" })}
+          >
+            Stop scenario
+          </button>
+        )}
       </div>
+      <nav className="views" aria-label="FaultLab tools">
+        {VIEWS.map((item) => (
+          <button
+            key={item}
+            type="button"
+            aria-current={view === item ? "page" : undefined}
+            onClick={() => setView(item)}
+          >
+            {item}
+          </button>
+        ))}
+      </nav>
       {error && !draft && <div className="error" role="alert">{error}</div>}
-      <section className="recorder-panel">
+      <section className="recorder-panel" hidden={view !== "Network Recorder"}>
         <div className="section-heading">
-          <small>RECORDER</small>
+          <h2>Network Recorder</h2>
           <span
             className={state.recorder.active ? "recording-dot" : "field-hint"}
           >
@@ -674,6 +750,9 @@ function App() {
             Clear
           </button>
         </div>
+        {state.recorder.requests.length === 0 && (
+          <p className="empty-state">Start recording and exercise your app to collect requests from the selected tab.</p>
+        )}
         {state.recorder.requests.length > 0 && (
           <>
             <div className="recorded-list">
@@ -732,9 +811,9 @@ function App() {
           </div>
         )}
       </section>
-      <section className="issues-panel">
+      <section className="issues-panel" hidden={view !== "Error Observatory"}>
         <div className="section-heading">
-          <small>ERROR DETECTION</small>
+          <h2>Error Observatory</h2>
           <span
             className={
               state.errorMonitor.active ? "recording-dot" : "field-hint"
@@ -921,18 +1000,19 @@ function App() {
           </div>
         )}
       </section>
-      <div className="section-heading">
-        <small>QUICK CHAOS</small>
-        <button
-          className="secondary add-scenario"
-          disabled={loading}
-          onClick={openNewEditor}
-        >
-          + New scenario
-        </button>
-      </div>
-      <section>
-        {state.scenarios.map((s) => (
+      <section hidden={!scenarioView} className="scenario-panel">
+        <div className="section-heading">
+          <h2>{showingOverrides ? "Data Overrides" : "Scenarios"}</h2>
+          <button
+            type="button"
+            className="secondary add-scenario"
+            disabled={loading}
+            onClick={openNewEditor}
+          >
+            {showingOverrides ? "+ New override" : "+ New scenario"}
+          </button>
+        </div>
+        {visibleScenarios.map((s) => (
           <article
             className={s.builtIn ? "scenario-row" : "scenario-row custom-row"}
             key={s.id}
@@ -942,17 +1022,9 @@ function App() {
                 state.activeScenarioId === s.id ? "scenario active" : "scenario"
               }
               disabled={loading}
+              aria-pressed={state.enabled && state.activeScenarioId === s.id}
               onClick={() => activate(s)}
             >
-              <span>
-                {s.id === "backend-down"
-                  ? "💥"
-                  : s.id === "slow-network"
-                    ? "🐌"
-                    : s.id === "offline"
-                      ? "📴"
-                      : "🧪"}
-              </span>
               <b>
                 {s.name}
                 <em>{s.description}</em>
@@ -982,12 +1054,8 @@ function App() {
           </article>
         ))}
       </section>
-      <div className="note">
-        <b>Active:</b> request interception and local-only runtime state.
-      </div>
-      <footer>MVP 0.3 · local-only</footer>
       {draft && (
-        <div className="modal-backdrop">
+        <EditorDialog onCancel={() => setDraft(null)}>
           <form
             className="editor"
             onSubmit={(event) => {
@@ -997,8 +1065,7 @@ function App() {
           >
             <header className="editor-header">
               <div>
-                <small>SCENARIO SETTINGS</small>
-                <h2>{draft.name}</h2>
+                <h2 id="editor-title">{draft.name || "Scenario settings"}</h2>
               </div>
               <button
                 className="close"
@@ -1094,7 +1161,7 @@ function App() {
                   Rule enabled
                 </label>
                 <label>
-                  Failure action
+                  Rule action
                   <select
                     value={rule.action.type}
                     onChange={(event) =>
@@ -1630,7 +1697,7 @@ function App() {
               </button>
             </div>
           </form>
-        </div>
+        </EditorDialog>
       )}
     </main>
   );

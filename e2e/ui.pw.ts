@@ -17,12 +17,14 @@ test('scenario creation, editing and deletion', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Configure E2E renamed scenario' })).toHaveCount(0);
 });
 test('recorder starts and stops', async ({ page }) => {
+  await page.getByRole('button', { name: 'Network Recorder' }).click();
   await page.getByRole('button', { name: 'Start recording' }).click();
   await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible();
   await page.getByRole('button', { name: 'Stop recording' }).click();
   await expect(page.getByRole('button', { name: 'Start recording' })).toBeVisible();
 });
 test('monitoring and investigation notes', async ({ page }) => {
+  await page.getByRole('button', { name: 'Error Observatory' }).click();
   await page.getByRole('button', { name: 'Start monitoring' }).click();
   await expect(page.getByRole('button', { name: 'Stop monitoring' })).toBeVisible();
   await page.getByRole('button', { name: 'Stop monitoring' }).click();
@@ -33,16 +35,20 @@ test('monitoring and investigation notes', async ({ page }) => {
   await expect(page.getByText('E2E investigation evidence', { exact: true })).toHaveCount(0);
 });
 test('capture development UI for review', async ({ page }, info) => {
+  await page.getByRole('button', { name: 'Network Recorder' }).click();
   await page.getByRole('button', { name: 'Start recording' }).click();
   await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible();
+  await page.getByRole('button', { name: 'Error Observatory' }).click();
   await page.getByRole('button', { name: 'Start monitoring' }).click();
   await expect(page.getByRole('button', { name: 'Stop monitoring' })).toBeVisible();
   await page.screenshot({ path: info.outputPath('sidepanel.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Data Overrides' }).click();
   await page.getByRole('button', { name: 'Configure Bad Data' }).click();
   await expect(page.getByRole('heading', { name: 'Bad Data', exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('bad-data-editor.png'), fullPage: true });
 });
 test('creates an override from the recorder and previews JSON before saving', async ({ page }, info) => {
+  await page.getByRole('button', { name: 'Network Recorder' }).click();
   await page.getByRole('button', { name: 'Start recording' }).click();
   await page.getByRole('button', { name: 'Stop recording' }).click();
   await page.locator('.recorded-request').filter({ hasText: /fetch|xhr/ }).first().getByRole('checkbox').check();
@@ -58,6 +64,7 @@ test('creates an override from the recorder and previews JSON before saving', as
   await expect(page.getByLabel('Result (after)')).toHaveValue('{"id":42,"availability":false}');
   await expect(page.getByText('Operation 1: 1 matched')).toBeVisible();
   await page.getByLabel('Result (after)').scrollIntoViewIfNeeded();
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('data-override-preview.png') });
   await page.getByRole('button', { name: 'Save changes', exact: true }).click();
   await page.getByRole('button', { name: 'Configure Recorded data override' }).click();
@@ -65,4 +72,22 @@ test('creates an override from the recorder and previews JSON before saving', as
   await expect(page.getByLabel('Sample response (before)')).toBeHidden();
   await page.getByText('Preview before and after').click();
   await expect(page.getByLabel('Sample response (before)')).toHaveValue('');
+});
+test('keeps the active scenario visible across views at a narrow width', async ({ page }, info) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.getByRole('button', { name: /Backend Down/ }).first().click();
+  await expect(page.getByRole('status')).toContainText('Active · Backend Down');
+  await page.getByRole('button', { name: 'Data Overrides' }).click();
+  await expect(page.getByRole('heading', { name: 'Data Overrides' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Data Overrides' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('status')).toContainText('Active · Backend Down');
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.screenshot({ path: info.outputPath('narrow-data-overrides.png') });
+  await page.getByRole('button', { name: '+ New override' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '+ New override' })).toBeFocused();
+  await page.getByRole('button', { name: 'Stop scenario' }).click();
+  await expect(page.getByRole('status')).toContainText('Fault injection disabled');
 });
