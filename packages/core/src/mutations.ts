@@ -106,7 +106,7 @@ function parseJsonPointer(path: string): string[] | null {
   if (!path.startsWith("/")) return null;
 
   const tokens = path.slice(1).split("/");
-  if (tokens.some((token) => /~[^01]/.test(token))) return null;
+  if (tokens.some((token) => /~(?:[^01]|$)/.test(token))) return null;
   return tokens.map((token) => token.replace(/~1/g, "/").replace(/~0/g, "~"));
 }
 
