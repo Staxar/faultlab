@@ -5,6 +5,7 @@ All notable FaultLab changes are documented here.
 ## Unreleased
 
 - Serve ordered JSON response bodies for matching requests, with upstream responses restored after the sequence ends.
+- Copy editable starter recipes for checkout retry, empty catalogs, out-of-stock products and polling.
 
 - Set custom JSON values, add missing object properties, edit and append array items, or replace a complete JSON response while preserving its status.
 - Preview ordered response operations against a local sample and open an override draft from selected recorded API requests.

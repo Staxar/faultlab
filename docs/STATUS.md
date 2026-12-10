@@ -51,3 +51,13 @@ queue to 16 pending responses per rule. Sequence files use format version 3.
 Frozen install, typecheck, 23 unit tests, production build and all 11 Playwright tests passed. Real
 Chromium verified concurrent ordering, non-JSON passthrough, exhaustion, reactivation and restoration.
 Playwright verified editing, reordering and version 3 import/export at 320 px.
+
+## Scenario recipes
+
+The Scenario Recipes library provides editable copies for checkout retry, an empty catalog,
+an out-of-stock product and a polling transition. Each copy uses a new custom scenario ID and
+starts with an exact `example.test` endpoint to replace with the application's URL. The library
+keeps the original recipe reusable and leaves the active scenario in place.
+
+Frozen install, typecheck, 23 unit tests, production build and all 12 Playwright tests passed.
+Playwright verified recipe filtering, draft isolation, unchanged activation and the 320 px layout.
