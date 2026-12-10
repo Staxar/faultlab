@@ -4,6 +4,8 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/sidepanel.html');
   await expect(page.getByRole('heading', { name: 'FaultLab', exact: true })).toBeVisible();
   await expect(page.getByText('Fault injection disabled', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button',{name:'Explorer',exact:true})).toHaveAttribute('aria-current','page');
+  await page.getByRole('button',{name:'Scenarios',exact:true}).click();
 });
 test('scenario creation, editing and deletion', async ({ page }) => {
   await page.getByRole('button', { name: '+ New scenario', exact: true }).click();
@@ -208,7 +210,7 @@ test("[FL-005-02] workspace keyboard navigation, focus and responsive layouts", 
     await nav.getByRole("button",{name:"Explorer",exact:true}).focus();
     await expect(nav.getByRole("button",{name:"Explorer",exact:true})).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("heading",{name:"Network Recorder",exact:true})).toBeVisible();
+    await expect(page.getByRole("heading",{name:"API Explorer",exact:true})).toBeVisible();
     await expect(nav.getByRole("button",{name:"Explorer",exact:true})).toHaveAttribute("aria-current","page");
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
     await page.screenshot({path:info.outputPath("workspace-explorer-"+width+".png"),fullPage:true});
@@ -256,4 +258,35 @@ test("[FL-005-03] workspace preserves legacy scenario, recording and investigati
   await page.getByRole("button",{name:"Stop recording",exact:true}).click();
   await expect(page.getByLabel("Capture off",{exact:true})).toBeVisible();
   await expect(page.locator(".recorded-request").first()).toBeVisible();
+});
+
+test("[FL-006-03] explorer defaults to discovery and filters groups, instances and selected metadata",async({page},info)=>{
+  await page.goto("/sidepanel.html");
+  await expect(page.getByRole("button",{name:"Explorer",exact:true})).toHaveAttribute("aria-current","page");
+  await expect(page.getByRole("heading",{name:"API Explorer"})).toBeVisible();
+  await page.getByRole("button",{name:"Start recording"}).click();
+  await expect(page.locator(".explorer-instance")).toHaveCount(3);
+  const search=page.getByLabel("Search requests");
+  await search.fill("CheckoutPayment");
+  await expect(page.locator(".explorer-instance")).toHaveCount(1);
+  await page.getByRole("button",{name:"Inspect request 1 CheckoutPayment"}).click();
+  const details=page.getByRole("region",{name:"Request details"});
+  await expect(details).toContainText("503");
+  await expect(details).toContainText("180 ms");
+  await expect(details).toContainText("dev-request-payment");
+  await page.getByLabel("Status",{exact:true}).selectOption("2xx");
+  await expect(page.getByText("No requests match these filters.")).toBeVisible();
+  await page.getByRole("button",{name:"Reset filters"}).click();
+  await page.getByLabel("Method",{exact:true}).selectOption("GET");
+  await expect(page.locator(".explorer-instance")).toHaveCount(2);
+  await page.getByRole("button",{name:"Reset filters"}).click();
+  await page.setViewportSize({width:320,height:800});
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320);
+  await page.screenshot({path:info.outputPath("explorer-populated-320.png"),fullPage:true});
+  await page.setViewportSize({width:480,height:800});
+  await page.screenshot({path:info.outputPath("explorer-populated-480.png"),fullPage:true});
+  await page.getByRole("button",{name:"Stop recording"}).click();
+  await page.getByRole("button",{name:"Clear",exact:true}).click();
+  await expect(page.locator(".explorer-instance")).toHaveCount(0);
+  await expect(details).toHaveCount(0);
 });

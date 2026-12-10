@@ -303,7 +303,7 @@ function EditorDialog({ children, onCancel }: {
 
 function App() {
   const [state, setState] = useState(empty);
-  const [view, setView] = useState<View>("Scenarios");
+  const [view, setView] = useState<View>("Network Recorder");
   const scenarioFile = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

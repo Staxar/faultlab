@@ -32,12 +32,14 @@ const devScreenshot =
 const sampleRequests: RecordedRequest[] = [
   {
     id: "dev-request-cart",
+    status:200,durationMs:42,
     url: "https://demo.local/api/cart",
     method: "GET",
     resourceType: "fetch",
   },
   {
     id: "dev-request-payment",
+    status:503,durationMs:180,
     url: "https://demo.local/api/payment",
     method: "POST",
     resourceType: "fetch",
@@ -45,6 +47,7 @@ const sampleRequests: RecordedRequest[] = [
   },
   {
     id: "dev-request-products",
+    status:200,durationMs:65,
     url: "https://demo.local/api/products",
     method: "GET",
     resourceType: "xhr",

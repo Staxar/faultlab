@@ -7,16 +7,17 @@ const reasons:Record<Extract<ResponseSample,{state:"unavailable"}>["reason"],str
   "too-deep":"JSON is too deeply nested or contains unsupported numbers", "invalid-json":"Response contains invalid JSON",
   unreadable:"Response body unavailable from Chrome",redirect:"Redirect response not captured",busy:"Capture busy; sample skipped",
 };
-export function ResponseSamplesPanel({requests,send}:{requests:RecordedRequest[];send:(message:RuntimeMessage)=>Promise<Reply>}) {
+export function ResponseSamplesPanel({request,send}:{request?:RecordedRequest;send:(message:RuntimeMessage)=>Promise<Reply>}) {
   const [enabled,setEnabled]=useState(false);
-  const [selected,setSelected]=useState("");
-  const [sample,setSample]=useState<ResponseSample>();
+  const [result,setResult]=useState<{id:string;sample:ResponseSample}>();
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
-  const candidates=requests.filter(r=>["fetch","xhr"].includes(r.resourceType??"")).slice(-100);
-  const id=candidates.some(r=>r.id===selected)?selected:"";
+  const id=request&&["fetch","xhr"].includes(request.resourceType??"")?request.id:"";
+  const sample=result?.id===id?result.sample:undefined;
   useEffect(()=>{
     let live=true,running=false;
+    if(busy)return;
+    setResult(undefined);
     const read=async()=>{
       if(running)return;running=true;
       try{
@@ -24,10 +25,10 @@ export function ResponseSamplesPanel({requests,send}:{requests:RecordedRequest[]
         if(!live)return;
         if(!reply.ok)throw Error(reply.error??"Could not read capture status");
         setEnabled(reply.sampleCaptureEnabled===true);
-        if(!reply.sampleCaptureEnabled||!id){setSample(undefined);return;}
+        if(!reply.sampleCaptureEnabled||!id){setResult(undefined);return;}
         const response=await send({type:"GET_RESPONSE_SAMPLE",requestId:id});
-        if(live)setSample(response.ok?response.sample:undefined);
-      }catch{if(live){setSample(undefined);setEnabled(false);}}
+        if(live)setResult(response.ok&&response.sample?{id,sample:response.sample}:undefined);
+      }catch{if(live){setResult(undefined);setEnabled(false);}}
       finally{running=false;}
     };
     void read();
@@ -35,7 +36,7 @@ export function ResponseSamplesPanel({requests,send}:{requests:RecordedRequest[]
     return()=>{live=false;window.clearInterval(timer);};
   },[id,send,busy]);
   const change=async(message:RuntimeMessage)=>{
-    setBusy(true);setSample(undefined);setSelected("");setError("");
+    setBusy(true);setResult(undefined);setError("");
     try{const response=await send(message);if(!response.ok)throw Error(response.error??"Capture change failed");setEnabled(response.sampleCaptureEnabled===true);}
     catch{setError("Could not change response capture");}
     finally{setBusy(false);}
@@ -46,12 +47,7 @@ export function ResponseSamplesPanel({requests,send}:{requests:RecordedRequest[]
     <button type="button" className="secondary" disabled={busy} onClick={()=>void change({type:"SET_SAMPLE_CAPTURE",enabled:!enabled})}>{enabled?"Disable response capture":"Enable response capture"}</button>
     {enabled&&<>
       <button type="button" className="secondary" disabled={busy} onClick={()=>void change({type:"CLEAR_RESPONSE_SAMPLES"})}>Clear response samples</button>
-      <label>Inspect response
-        <select aria-label="Inspect response" value={id} onChange={event=>{setSample(undefined);setSelected(event.target.value);}}>
-          <option value="">Select a recorded API request</option>
-          {candidates.map(r=><option key={r.id} value={r.id}>{r.method} {r.graphqlOperationName??r.url} · {r.status??"pending"} · {r.id.slice(-8)}</option>)}
-        </select>
-      </label>
+      {!id&&<p className="field-hint">Select a Fetch / XHR request above to inspect its captured JSON.</p>}
       {id&&<div aria-live="polite">
         {!sample||sample.state==="pending"?<p>Waiting for response sample…</p>:sample.state==="unavailable"?<p>{reasons[sample.reason]}</p>:<pre aria-label="Captured JSON response" style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",maxHeight:"280px",overflow:"auto"}}>{sample.body}</pre>}
       </div>}

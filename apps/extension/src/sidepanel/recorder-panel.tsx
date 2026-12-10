@@ -1,7 +1,8 @@
-import React from "react";
+import React,{useState} from "react";
 import type { RuntimeState, RecordedEvent, RecordedRequest } from "@faultlab/core";
 import { ResponseSamplesPanel } from "./response-samples-panel";
 import { send } from "./runtime-client";
+import { ExplorerRequests,RequestDetails } from "./explorer-requests";
 
 function describeRecordedEvent(event: RecordedEvent): string {
   if (event.type === "navigation") return `Navigated to ${event.url}`;
@@ -9,9 +10,11 @@ function describeRecordedEvent(event: RecordedEvent): string {
 }
 
 export function RecorderPanel({recorder,visible,loading,selectedRecordings,hasSelectedApiRequests,startRecording,stopRecording,clearRecording,toggleRecordingSelection,createFromRecording,openOverrideFromRecording}:{recorder:RuntimeState["recorder"];visible:boolean;loading:boolean;selectedRecordings:ReadonlySet<string>;hasSelectedApiRequests:boolean;startRecording:()=>void;stopRecording:()=>void;clearRecording:()=>void;toggleRecordingSelection:(id:string)=>void;createFromRecording:()=>void;openOverrideFromRecording:()=>void}){
+  const [selectedId,setSelectedId]=useState("");
+  const selected=recorder.requests.find(request=>request.id===selectedId);
   return (<section className="recorder-panel" hidden={!visible}>
         <div className="section-heading">
-          <h2>Network Recorder</h2>
+          <h2>API Explorer</h2>
           <span
             className={recorder.active ? "recording-dot" : "field-hint"}
           >
@@ -43,40 +46,18 @@ export function RecorderPanel({recorder,visible,loading,selectedRecordings,hasSe
             className="secondary"
             disabled={loading || recorder.requests.length === 0}
             type="button"
-            onClick={() => void clearRecording()}
+            onClick={() => {setSelectedId("");void clearRecording();}}
           >
             Clear
           </button>
         </div>
-        {visible && recorder.active && <ResponseSamplesPanel requests={recorder.requests} send={send}/>}
         {recorder.requests.length === 0 && (
           <p className="empty-state">Start recording and exercise your app to collect requests from the selected tab.</p>
         )}
         {recorder.requests.length > 0 && (
           <>
-            <div className="recorded-list">
-              {recorder.requests
-                .slice(-25)
-                .map((request: RecordedRequest) => (
-                  <label className="recorded-request" key={request.id}>
-                    <input
-                      type="checkbox"
-                      checked={selectedRecordings.has(request.id)}
-                      onChange={() => toggleRecordingSelection(request.id)}
-                    />
-                    <span>
-                      <b>
-                        {request.method} {request.url}
-                      </b>
-                      <em>
-                        {[request.resourceType, request.graphqlOperationName, request.status, request.durationMs === undefined ? undefined : `${request.durationMs} ms`]
-                          .filter(Boolean)
-                          .join(" · ") || "request"}
-                      </em>
-                    </span>
-                  </label>
-                ))}
-            </div>
+            <ExplorerRequests requests={recorder.requests} selectedId={selected?.id??""} onInspect={setSelectedId} checked={selectedRecordings} onToggle={toggleRecordingSelection}/>
+            <p className="field-hint">{selectedRecordings.size} selected for scenario or override creation</p>
             <button
               className="secondary create-recorded"
               disabled={loading || selectedRecordings.size === 0}
@@ -95,6 +76,8 @@ export function RecorderPanel({recorder,visible,loading,selectedRecordings,hasSe
             </button>
           </>
         )}
+        {selected&&<RequestDetails request={selected}/>}
+        {visible&&recorder.active&&<ResponseSamplesPanel request={selected} send={send}/>}
         {recorder.events.length > 0 && (
           <div className="recorded-events">
             <span className="field-hint">Journey timeline</span>

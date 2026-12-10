@@ -8,7 +8,12 @@ async function fixture(run:(panel:Page,target:Page,worker:Worker,origin:string,c
   const calls:string[]=[];
   const server=createServer((req,res)=>{
     res.setHeader("Cache-Control","no-store");
-    if(req.url?.startsWith("/api/")){
+    if(req.url==="/graphql"){
+      let body="";req.on("data",chunk=>body+=String(chunk));req.on("end",()=>{
+        const op=JSON.parse(body).operationName as string;calls.push(op);res.statusCode=op==="Two"?201:200;
+        res.setHeader("Content-Type","application/json");res.end(JSON.stringify({data:{operation:op}}));
+      });
+    }else if(req.url?.startsWith("/api/")){
       const name=req.url.slice(5);calls.push(name);
       res.setHeader("Content-Type",name==="text"?"text/plain":"application/json");
       if(name==="text")res.end("upstream text");
@@ -37,6 +42,7 @@ async function requestId(panel:Page,origin:string,name:string){
   const find=async()=>((await ok(panel,{type:"GET_STATE"})).state.recorder.requests as RecordedRequest[]).slice().reverse().find(r=>r.url===origin+"/api/"+name&&r.durationMs!==undefined)?.id;
   await expect.poll(find).toBeTruthy();return (await find())!;
 }
+const inspect=(panel:Page,id:string)=>panel.locator('[data-request-id="'+id+'"]').getByRole("button",{name:/^Inspect request/}).click();
 const sample=(panel:Page,requestId:string)=>ok(panel,{type:"GET_RESPONSE_SAMPLE",requestId}).then(r=>r.sample);
 
 test("[FL-004-02] opt-in reads real selected JSON, clears UI and storage remains body-free",async()=>{
@@ -62,9 +68,7 @@ test("[FL-004-02] opt-in reads real selected JSON, clears UI and storage remains
     expect(received.body).toContain(secret);
     const id=await requestId(panel,origin,"selected");
     await expect.poll(()=>sample(panel,id)).toEqual({state:"available",body:received.body,bytes:Buffer.byteLength(received.body)});
-    const select=panel.getByLabel("Inspect response");
-    await expect(select.locator("option").filter({hasText:"/api/selected"})).toHaveCount(1);
-    await select.selectOption(id);
+    await inspect(panel,id);
     await expect(panel.getByLabel("Captured JSON response")).toHaveText(received.body);
     const storage=()=>worker.evaluate(async()=>await chrome.storage.local.get(null));
     expect(JSON.stringify(await storage())).not.toContain(secret);
@@ -92,7 +96,7 @@ test("[FL-004-02] opt-in reads real selected JSON, clears UI and storage remains
     await fetchBody(target,"after-clear");
     const again=await requestId(panel,origin,"after-clear");
     await expect.poll(()=>sample(panel,again)).toMatchObject({state:"available"});
-    await panel.getByLabel("Inspect response").selectOption(again);
+    await inspect(panel,again);
     await expect(panel.getByLabel("Captured JSON response")).toContainText(secret);
     await target.reload();
     await expect.poll(()=>sample(panel,again)).toMatchObject({reason:"not-captured"});
@@ -100,7 +104,7 @@ test("[FL-004-02] opt-in reads real selected JSON, clears UI and storage remains
     await fetchBody(target,"after-navigation");
     const final=await requestId(panel,origin,"after-navigation");
     await expect.poll(()=>sample(panel,final)).toMatchObject({state:"available"});
-    await panel.getByLabel("Inspect response").selectOption(final);
+    await inspect(panel,final);
     await expect(panel.getByLabel("Captured JSON response")).toContainText(secret);
     await panel.getByRole("button",{name:"Stop recording",exact:true}).click();
     await expect(panel.getByLabel("Captured JSON response")).toHaveCount(0);
@@ -140,5 +144,43 @@ test("[FL-004-03] explains unsupported and unreadable samples and clears on deta
     expect(await sample(panel,validId)).toEqual({state:"unavailable",reason:"disabled"});
     expect(calls).toEqual(["text","large","invalid","valid","unreadable"]);
     expect(JSON.stringify(await worker.evaluate(async()=>await chrome.storage.local.get(null)))).not.toContain(secret);
+  });
+});
+
+test("[FL-006-02] selects independent real GraphQL operation instances at one endpoint",async({},info)=>{
+  await fixture(async(panel,target,worker,origin,calls)=>{
+    await ok(panel,{type:"START_RECORDING"});
+    await ok(panel,{type:"SET_SAMPLE_CAPTURE",enabled:true});
+    const gql=(operationName:string)=>target.evaluate(async operationName=>{
+      const r=await fetch("/graphql",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({operationName,query:"query "+operationName+" { data }"})});
+      return {status:r.status,body:await r.text()};
+    },operationName);
+    const one=await gql("One"),two=await gql("Two"),another=await gql("One");
+    expect(one).toEqual({status:200,body:'{"data":{"operation":"One"}}'});
+    expect(two).toEqual({status:201,body:'{"data":{"operation":"Two"}}'});
+    expect(another).toEqual(one);
+    const read=async()=>((await ok(panel,{type:"GET_STATE"})).state.recorder.requests as RecordedRequest[]).filter(r=>r.url===origin+"/graphql"&&r.durationMs!==undefined);
+    await expect.poll(async()=> (await read()).length).toBe(3);
+    const records=await read();expect(new Set(records.map(r=>r.id)).size).toBe(3);
+    expect(records.map(r=>r.graphqlOperationName)).toEqual(["One","Two","One"]);
+    for(const record of records)await expect.poll(()=>sample(panel,record.id)).toMatchObject({state:"available"});
+    await panel.getByRole("button",{name:"Explorer",exact:true}).click();
+    await expect(panel.getByRole("heading",{name:"API Explorer"})).toBeVisible();
+    await expect(panel.locator(".explorer-group")).toHaveCount(2);
+    await expect(panel.locator(".explorer-instance")).toHaveCount(3);
+    const detail=panel.getByRole("region",{name:"Request details"});
+    for(const record of [records[0],records[1],records[2],records[0]]){
+      await inspect(panel,record.id);
+      await expect(detail).toContainText(record.id);
+      await expect(detail).toContainText(record.graphqlOperationName!);
+      await expect(detail).toContainText(String(record.status));
+      await expect(panel.getByLabel("Captured JSON response")).toHaveText(record.graphqlOperationName==="One"?one.body:two.body);
+    }
+    await panel.setViewportSize({width:480,height:800});
+    await panel.screenshot({path:info.outputPath("explorer-real-graphql-480.png"),fullPage:true});
+    expect(calls).toEqual(["One","Two","One"]);
+    expect(JSON.stringify(await worker.evaluate(async()=>await chrome.storage.local.get(null)))).not.toContain('{"data":{"operation"');
+    await ok(panel,{type:"STOP_RECORDING"});
+    await expect(panel.getByLabel("Captured JSON response")).toHaveCount(0);
   });
 });
