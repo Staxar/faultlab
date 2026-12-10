@@ -38,7 +38,7 @@ export function requiredChecks(plan, progress, target) {
   const entry=byId.get(target);
   if(!entry||entry.dependsOn.some(d=>!done.has(d))) throw Error('Blocked or unknown iteration: '+target);
   if(target!==progress.active&&!done.has(target)) throw Error('Iteration is not active: '+target);
-  return [...new Set([...done,progress.active,target])].flatMap(id=>byId.get(id).checks);
+  return [...new Set([...done,progress.active,target])].filter(Boolean).flatMap(id=>byId.get(id).checks);
 }
 export function unitResults(report) {
   if(report.success!==true || !Array.isArray(report.testResults)) throw Error('Missing or unsuccessful Vitest report');
@@ -85,7 +85,7 @@ function main(){
   const target=id??progress.active;
   const checks=requiredChecks(plan,progress,target);
   failOn(checkArchitecture());
-  run(process.execPath,['--test','scripts/validation/validation.test.mjs']);
+  run(process.execPath,['--test','scripts/validation/validation.node.mjs']);
   run('pnpm',['typecheck']);
   // FL-001 introduces these scripts; once selected, their absence is a real gate failure.
   if(checks.some(c=>c.title.startsWith('[FL-001-'))){
