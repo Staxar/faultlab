@@ -46,6 +46,28 @@ describe("scenario validation and matching", () => {
     expect(matchesRule(rule, { url: "https://example.test/checkout", method: "POST", resourceType: "fetch" })).toBe(true);
     expect(matchesRule(rule, { url: "https://example.test/checkout", method: "GET", resourceType: "fetch" })).toBe(false);
   });
+
+  it("matches an exact origin and path while allowing query parameters", () => {
+    const scenario = structuredClone(defaultScenarios[0]);
+    const rule = scenario.rules[0];
+    rule.matcher = { urlEndpoint: "https://example.test/api/items", methods: ["GET"] };
+    expect(validateScenario(scenario)).toBeNull();
+
+    const matches = (url: string) => matchesRule(rule, { url, method: "GET" });
+    expect(matches("https://example.test:443/api/items?sort=price")).toBe(true);
+    expect(matches("https://example.test/api/items-extra")).toBe(false);
+    expect(matches("https://example.test/api/items/")).toBe(false);
+    expect(matches("https://example.test:8443/api/items")).toBe(false);
+    expect(matches("http://example.test/api/items")).toBe(false);
+    expect(matches("https://other.test/api/items")).toBe(false);
+    expect(matches("https://other.test/?url=https://example.test/api/items")).toBe(false);
+    expect(matches("not-a-url")).toBe(false);
+
+    for (const invalid of ["", "/api/items", "file:///api/items", "https://user@example.test/api/items", "https://example.test/api/items?x=1", "https://example.test/api/items#top"]) {
+      rule.matcher.urlEndpoint = invalid;
+      expect(validateScenario(scenario)).toBe("Enter an exact HTTP or HTTPS endpoint without a query or fragment");
+    }
+  });
 });
 
 describe("JSON mutations", () => {

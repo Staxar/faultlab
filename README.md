@@ -50,7 +50,9 @@ Custom scenario CRUD is available in the development branch after `0.1.0`: creat
 
 Open **Data Overrides** in the side panel to create a rule, or select captured Fetch/XHR traffic in
 **Network Recorder** and choose **Create data override from selected API requests**. Match the endpoint,
-method and, when needed, a named GraphQL operation in a JSON POST. A blank application limit keeps the
+method and, when needed, a named GraphQL operation in a JSON POST. Recorder-created overrides match the
+exact origin and path while allowing query parameters to vary. Manual rules can also match URL substrings.
+A blank application limit keeps the
 override active until stopped. Set a limit of 1 or more to cap successful applications per activation.
 
 Use **Set JSON value** with `/price` and `0` to simulate a free item, or set `/availability` to `false`.

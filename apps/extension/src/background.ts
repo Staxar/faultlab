@@ -57,6 +57,11 @@ function isPersistedRule(value: unknown): value is FaultRule {
   )
     return false;
   if (
+    matcher.urlEndpoint !== undefined &&
+    typeof matcher.urlEndpoint !== "string"
+  )
+    return false;
+  if (
     matcher.graphqlOperationName !== undefined &&
     typeof matcher.graphqlOperationName !== "string"
   )
