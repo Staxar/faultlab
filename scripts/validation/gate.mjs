@@ -16,6 +16,7 @@ export function validatePlan(plan, progress) {
     for(const c of entry.checks) {
       if(!['unit','browser'].includes(c.kind)||typeof c.title!=='string'||!c.title.trim()||typeof c.criterion!=='string'||!c.criterion.trim()||markers.has(c.title)) throw Error(entry.id+' invalid/duplicate acceptance check');
       if(entry.id!=='FL-000'&&!new RegExp('^\\['+entry.id+'-\\d{2}\\]$').test(c.title)) throw Error(entry.id+' invalid acceptance marker');
+      if(c.suite!==undefined&&(c.kind!=='browser'||c.suite!=='real')) throw Error(entry.id+' invalid suite restriction');
       markers.add(c.title);
     }
     seen.add(entry.id);
@@ -26,11 +27,14 @@ export function validatePlan(plan, progress) {
     if(!byId.has(e.id)||done.has(e.id)||byId.get(e.id).dependsOn.some(d=>!done.has(d))||!(/^[a-f0-9]{40}$/.test(e.sha??''))||!(/^https:\/\/github\.com\/Staxar\/faultlab\/actions\/runs\/\d+$/.test(e.ci??''))||typeof e.review!=='string'||!e.review.trim()) throw Error('Invalid completion evidence: '+e.id);
     done.add(e.id);
   }
-  if(!byId.has(progress.active)||done.has(progress.active)||byId.get(progress.active).dependsOn.some(d=>!done.has(d))) throw Error('Active milestone missing, already complete, or blocked');
+  if(progress.active===null){
+    if(done.size!==byId.size) throw Error('Cannot finish with unaccepted milestones');
+  }else if(!byId.has(progress.active)||done.has(progress.active)||byId.get(progress.active).dependsOn.some(d=>!done.has(d))) throw Error('Active milestone missing, already complete, or blocked');
   return {byId,done};
 }
 export function requiredChecks(plan, progress, target) {
   const {byId,done}=validatePlan(plan,progress);
+  if(target===null&&progress.active===null) return [...done].flatMap(id=>byId.get(id).checks);
   const entry=byId.get(target);
   if(!entry||entry.dependsOn.some(d=>!done.has(d))) throw Error('Blocked or unknown iteration: '+target);
   if(target!==progress.active&&!done.has(target)) throw Error('Iteration is not active: '+target);
@@ -44,7 +48,7 @@ export function browserResults(report) {
   if(!Array.isArray(report.suites)||report.errors?.length) throw Error('Missing or erroneous Playwright report');
   const out=[];
   function walk(s) {
-    for(const spec of s.specs??[]) for(const t of spec.tests??[]) out.push({title:spec.title,passed:t.status==='expected'&&Array.isArray(t.results)&&t.results.length===1&&t.results[0].status==='passed'});
+    for(const spec of s.specs??[]) for(const t of spec.tests??[]) out.push({title:spec.title,file:spec.file??s.file,passed:t.status==='expected'&&Array.isArray(t.results)&&t.results.length===1&&t.results[0].status==='passed'});
     for(const child of s.suites??[]) walk(child);
   }
   for(const s of report.suites) walk(s);
@@ -59,6 +63,7 @@ export function verifyEvidence(checks, unit, browser) {
   for(const c of checks) {
     const matches=(c.kind==='unit'?unit:browser).filter(t=>typeof t.title==='string'&&(c.title.startsWith('[')?t.title.includes(c.title):t.title===c.title||t.title.endsWith(' '+c.title)||t.title.endsWith(' > '+c.title)));
     if(matches.length!==1||!matches[0].passed) errors.push(c.kind+' evidence missing, duplicate or not passed: '+c.title);
+    else if(c.suite==='real'&&!/(^|\/)e2e\/(network|extension|real-[^/]+)\.pw\.ts$/.test(matches[0].file??'')) errors.push('Real Chromium evidence must live in a real-extension suite: '+c.title);
   }
   return errors;
 }
@@ -82,6 +87,11 @@ function main(){
   failOn(checkArchitecture());
   run(process.execPath,['--test','scripts/validation/validation.test.mjs']);
   run('pnpm',['typecheck']);
+  // FL-001 introduces these scripts; once selected, their absence is a real gate failure.
+  if(checks.some(c=>c.title.startsWith('[FL-001-'))){
+    run('pnpm',['lint']);
+    run('pnpm',['typecheck:tests']);
+  }
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'faultlab-validation-'));
   try{
     const vitest=path.join(tmp,'vitest.json');

@@ -18,12 +18,14 @@
         {
           "kind": "browser",
           "title": "built extension loads its real service worker and panel",
-          "criterion": "built extension loads its real service worker and panel"
+          "criterion": "built extension loads its real service worker and panel",
+          "suite": "real"
         },
         {
           "kind": "browser",
           "title": "real extension changes HTTP status and JSON then restores original responses",
-          "criterion": "real extension changes HTTP status and JSON then restores original responses"
+          "criterion": "real extension changes HTTP status and JSON then restores original responses",
+          "suite": "real"
         }
       ],
       "review": "Review validator code and CI log; inspect actual PR diff."
@@ -42,17 +44,18 @@
         {
           "kind": "unit",
           "title": "[FL-001-01]",
-          "criterion": "lint-contract-fixtures"
+          "criterion": "Lint rejects forbidden fixture patterns, allows compliant code; CI also runs lint and typecheck:tests scripts."
         },
         {
           "kind": "unit",
           "title": "[FL-001-02]",
-          "criterion": "runtime-contract-invalid"
+          "criterion": "Reject malformed, oversized and unknown messages and persisted shapes; valid legacy scenarios still normalize."
         },
         {
           "kind": "browser",
           "title": "[FL-001-03]",
-          "criterion": "invalid-message-storage"
+          "criterion": "Send malformed runtime message to real service worker and assert storage and activation are unchanged.",
+          "suite": "real"
         }
       ],
       "review": "Review lint exceptions and lockfile; no new dependencies without rationale."
@@ -71,17 +74,19 @@
         {
           "kind": "unit",
           "title": "[FL-002-01]",
-          "criterion": "session-transition"
+          "criterion": "Exercise start/stop, navigation, detach, generation change, stale callbacks, and independent observation/injection flags."
         },
         {
           "kind": "browser",
           "title": "[FL-002-02]",
-          "criterion": "detach-and-tab-isolation"
+          "criterion": "Switch target/detach mid-flight; prove no rule applies to another tab and original responses resume.",
+          "suite": "real"
         },
         {
           "kind": "browser",
           "title": "[FL-002-03]",
-          "criterion": "stop-releases-inflight"
+          "criterion": "Stop while a request is delayed or paused; fixture receives exactly one request and no pending operation remains.",
+          "suite": "real"
         }
       ],
       "review": "Review CDP ownership and race cases."
@@ -100,17 +105,19 @@
         {
           "kind": "unit",
           "title": "[FL-003-01]",
-          "criterion": "request-identity"
+          "criterion": "Distinct request and redirect identities even for same endpoint; grouped identities remain stable and cannot cross sessions."
         },
         {
           "kind": "browser",
           "title": "[FL-003-02]",
-          "criterion": "passive-capture-rest-graphql"
+          "criterion": "With injection off, discover actual REST and two same-URL GraphQL operations and compare status/timing metadata with fixture traffic.",
+          "suite": "real"
         },
         {
           "kind": "browser",
           "title": "[FL-003-03]",
-          "criterion": "passive-capture-no-pause"
+          "criterion": "Assert observation-only mode issues no Fetch.enable/request pause and fixture returns original responses.",
+          "suite": "real"
         }
       ],
       "review": "Inspect CDP lifecycle and fixture server request counts."
@@ -129,17 +136,19 @@
         {
           "kind": "unit",
           "title": "[FL-004-01]",
-          "criterion": "sample-budget-eviction"
+          "criterion": "Byte and entry limits, deterministic eviction, depth rejection and stale-generation rejection using synthetic bodies."
         },
         {
           "kind": "browser",
           "title": "[FL-004-02]",
-          "criterion": "sample-privacy-and-clear"
+          "criterion": "Read a synthetic sentinel from the selected real response; clear/stop and inspect chrome.storage.local and UI to prove no retained raw body.",
+          "suite": "real"
         },
         {
           "kind": "browser",
           "title": "[FL-004-03]",
-          "criterion": "sample-unavailable"
+          "criterion": "Non-JSON, oversize, unreadable and detached response samples produce explicit reasons; original network traffic unaffected.",
+          "suite": "real"
         }
       ],
       "review": "Review privacy policy updates and sample data flow."
@@ -192,7 +201,8 @@
         {
           "kind": "browser",
           "title": "[FL-006-02]",
-          "criterion": "explorer-select-operation"
+          "criterion": "Select actual operation A/B sharing URL and verify correct independent JSON, status and request identity.",
+          "suite": "real"
         },
         {
           "kind": "browser",
@@ -216,7 +226,7 @@
         {
           "kind": "unit",
           "title": "[FL-007-01]",
-          "criterion": "pointer-from-tree"
+          "criterion": "Generate correct escaped JSON Pointers for slash/tilde keys, root, nested arrays and wildcard options; reject unsafe traversal."
         },
         {
           "kind": "browser",
@@ -250,12 +260,14 @@
         {
           "kind": "browser",
           "title": "[FL-008-02]",
-          "criterion": "real-visual-override-flow"
+          "criterion": "Through real extension UI, capture, choose operation and nested value, edit without typing matcher/pointer/sample, activate and observe modified app response.",
+          "suite": "real"
         },
         {
           "kind": "browser",
           "title": "[FL-008-03]",
-          "criterion": "visual-override-restoration"
+          "criterion": "Unrelated operation remains unchanged and original response returns after stop; saved config excludes unmodified captured data.",
+          "suite": "real"
         }
       ],
       "review": "Review persisted rule contains only explicitly authored replacement data."
@@ -274,17 +286,19 @@
         {
           "kind": "unit",
           "title": "[FL-009-01]",
-          "criterion": "rule-outcome-accounting"
+          "criterion": "Distinguish matched/applied/no-op/skipped/error; counts reset on activation and never increment successful applications on failed fulfillment."
         },
         {
           "kind": "browser",
           "title": "[FL-009-02]",
-          "criterion": "rule-diagnostics-and-limits"
+          "criterion": "Real requests exercise no-op, exhausted limit, failed/changed responses and compare UI counts against actual app results.",
+          "suite": "real"
         },
         {
           "kind": "browser",
           "title": "[FL-009-03]",
-          "criterion": "rule-overlap"
+          "criterion": "Two matching rules produce warning; current documented first-match behavior is preserved.",
+          "suite": "real"
         }
       ],
       "review": "Review diagnostics does not contain response values or credentials."
@@ -308,12 +322,13 @@
         {
           "kind": "browser",
           "title": "[FL-010-02]",
-          "criterion": "ux-release-smoke"
+          "criterion": "Run end-to-end UI flows for scenario/recipe/editor/recorder/diagnostics and assert no horizontal overflow and usable focus at required widths."
         },
         {
           "kind": "browser",
           "title": "[FL-010-03]",
-          "criterion": "real-session-recovery"
+          "criterion": "real-session-recovery",
+          "suite": "real"
         }
       ],
       "review": "Manual timed usability target under 30 seconds from capture-ready fixture, not a claimed result; review 320/480/960 artifacts."
@@ -385,12 +400,14 @@
         {
           "kind": "browser",
           "title": "[FL-013-02]",
-          "criterion": "graphql-get-batch-persisted"
+          "criterion": "graphql-get-batch-persisted",
+          "suite": "real"
         },
         {
           "kind": "browser",
           "title": "[FL-013-03]",
-          "criterion": "graphql-http200-errors"
+          "criterion": "graphql-http200-errors",
+          "suite": "real"
         }
       ],
       "review": "Review variables and credential masking."
@@ -414,7 +431,8 @@
         {
           "kind": "browser",
           "title": "[FL-014-02]",
-          "criterion": "graphql-variable-isolation"
+          "criterion": "graphql-variable-isolation",
+          "suite": "real"
         }
       ],
       "review": "Review backward compatibility and no arbitrary eval."
@@ -438,7 +456,8 @@
         {
           "kind": "browser",
           "title": "[FL-015-02]",
-          "criterion": "request-override-server-observed"
+          "criterion": "request-override-server-observed",
+          "suite": "real"
         }
       ],
       "review": "Security review of auth/cookies/origin and mutation warnings."
@@ -462,7 +481,8 @@
         {
           "kind": "browser",
           "title": "[FL-016-02]",
-          "criterion": "mock-no-upstream"
+          "criterion": "mock-no-upstream",
+          "suite": "real"
         }
       ],
       "review": "Review CORS and non-JSON semantics."
@@ -486,7 +506,8 @@
         {
           "kind": "browser",
           "title": "[FL-017-02]",
-          "criterion": "replay-intent-and-side-effects"
+          "criterion": "replay-intent-and-side-effects",
+          "suite": "real"
         }
       ],
       "review": "Review destination scope and sensitive headers."
@@ -510,12 +531,14 @@
         {
           "kind": "browser",
           "title": "[FL-018-02]",
-          "criterion": "breakpoint-release"
+          "criterion": "breakpoint-release",
+          "suite": "real"
         },
         {
           "kind": "browser",
           "title": "[FL-018-03]",
-          "criterion": "environment-no-credential-leak"
+          "criterion": "environment-no-credential-leak",
+          "suite": "real"
         }
       ],
       "review": "Review added permissions or origins before enabling; no production traffic."
@@ -539,7 +562,8 @@
         {
           "kind": "browser",
           "title": "[FL-019-02]",
-          "criterion": "timeline-linked-and-unrelated"
+          "criterion": "timeline-linked-and-unrelated",
+          "suite": "real"
         }
       ],
       "review": "Inspect investigation screenshots and correlation labels."
@@ -563,7 +587,8 @@
         {
           "kind": "browser",
           "title": "[FL-020-02]",
-          "criterion": "diagnostic-positive-negative"
+          "criterion": "diagnostic-positive-negative",
+          "suite": "real"
         }
       ],
       "review": "Review false-positive examples and timing noise."
@@ -635,7 +660,8 @@
         {
           "kind": "browser",
           "title": "[FL-023-02]",
-          "criterion": "test-lab-pass-fail-restore"
+          "criterion": "test-lab-pass-fail-restore",
+          "suite": "real"
         }
       ],
       "review": "Review safety constraints, abort path and assertion validity."
@@ -659,7 +685,8 @@
         {
           "kind": "browser",
           "title": "[FL-024-02]",
-          "criterion": "generated-regression-executes"
+          "criterion": "generated-regression-executes",
+          "suite": "real"
         }
       ],
       "review": "Review generated test correctness, no secret data or arbitrary code execution."
@@ -683,7 +710,8 @@
         {
           "kind": "browser",
           "title": "[FL-025-02]",
-          "criterion": "storage-scope-and-reset"
+          "criterion": "storage-scope-and-reset",
+          "suite": "real"
         }
       ],
       "review": "Review credential access and permission gates."
@@ -707,7 +735,8 @@
         {
           "kind": "browser",
           "title": "[FL-026-02]",
-          "criterion": "feature-flag-restore"
+          "criterion": "feature-flag-restore",
+          "suite": "real"
         }
       ],
       "review": "Review source-specific limits and no server flag changes."
@@ -731,12 +760,14 @@
         {
           "kind": "browser",
           "title": "[FL-027-02]",
-          "criterion": "workspace-shared-session"
+          "criterion": "workspace-shared-session",
+          "suite": "real"
         },
         {
           "kind": "browser",
           "title": "[FL-027-03]",
-          "criterion": "performance-observation"
+          "criterion": "performance-observation",
+          "suite": "real"
         }
       ],
       "review": "Inspect desktop and panel screenshots; review permissions."
@@ -760,7 +791,8 @@
         {
           "kind": "browser",
           "title": "[FL-028-02]",
-          "criterion": "ai-consent-no-egress"
+          "criterion": "ai-consent-no-egress",
+          "suite": "real"
         }
       ],
       "review": "External service, data transfer and paid integration require separate approval; keep disabled otherwise."
@@ -784,12 +816,14 @@
         {
           "kind": "browser",
           "title": "[FL-029-02]",
-          "criterion": "release-install-and-migrate"
+          "criterion": "release-install-and-migrate",
+          "suite": "real"
         },
         {
           "kind": "browser",
           "title": "[FL-029-03]",
-          "criterion": "release-session-stress"
+          "criterion": "release-session-stress",
+          "suite": "real"
         }
       ],
       "review": "Manual release checklist, artifact review and explicit publishing approval."

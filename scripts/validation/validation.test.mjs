@@ -30,6 +30,18 @@ test('actual result parser rejects missing, skipped, duplicate and failed eviden
   assert.equal(browserResults({suites:[{specs:[{title:'x',tests:[{status:'skipped',results:[]}]}]}]})[0].passed,false);
   assert.equal(browserResults({suites:[{specs:[{title:'x',tests:[{status:'flaky',results:[{status:'failed'},{status:'passed'}]}]}]}]})[0].passed,false);
 });
+test('final completion validates all prior acceptance evidence',()=>{
+  const entry=id=>({id,sha:'a'.repeat(40),ci:'https://github.com/Staxar/faultlab/actions/runs/123',review:'fixture only'});
+  assert.throws(()=>validatePlan(plan,{...progress,active:null,completed:[entry('FL-000')]}),/unaccepted/);
+  assert.equal(requiredChecks(plan,{...progress,active:null,completed:[entry('FL-000'),entry('FL-001')]},null).length,2);
+});
+test('real-extension acceptance cannot be satisfied by mocked UI suite',()=>{
+  const check={kind:'browser',title:'[FL-001-01]',criterion:'real',suite:'real'};
+  const unit=[{title:'baseline',passed:true}];
+  const browser={title:'[FL-001-01] flow',passed:true};
+  assert.notEqual(verifyEvidence([check],unit,[{...browser,file:'e2e/ui.pw.ts'}]).length,0);
+  assert.deepEqual(verifyEvidence([check],unit,[{...browser,file:'e2e/real-capture.pw.ts'}]),[]);
+});
 test('architecture detects actual forbidden references and allows runtime messages',()=>{
   assert.notEqual(checkSource('packages/core/src/x.ts','chrome.storage.local.get("x")').length,0);
   assert.notEqual(checkSource('packages/core/src/x.ts','import x from "../../../apps/extension/src/background"').length,0);
