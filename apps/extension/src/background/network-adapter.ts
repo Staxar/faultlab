@@ -308,14 +308,14 @@ export class ChromeNetworkAdapter {
               uploadThroughput: -1,
             },
       );
-      this.applicationCounts = new Map();
-      this.recording = recording;
-      this.monitoring = monitoring;
-      this.scenarioId = scenarioId;
       if (monitoring) {
         await chrome.debugger.sendCommand({ tabId }, "Runtime.enable");
         await chrome.debugger.sendCommand({ tabId }, "Network.enable");
       }
+      this.applicationCounts = new Map();
+      this.recording = recording;
+      this.monitoring = monitoring;
+      this.scenarioId = scenarioId;
       this.rules = rules;
     } catch (error) {
       await this.stopNow();

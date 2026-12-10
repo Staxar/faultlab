@@ -314,6 +314,9 @@ export function validateScenario(scenario: Scenario): string | null {
     ) {
       return "Matcher contains an unsupported resource type";
     }
+    if (!["error", "delay", "timeout", "throttle", "mutate", "offline"].includes(rule.action.type)) {
+      return "Unsupported rule action";
+    }
     const probability = rule.action.probability;
     if (!Number.isFinite(probability) || probability < 0 || probability > 1) {
       return "Probability must be between 0 and 1";

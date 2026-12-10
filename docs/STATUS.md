@@ -17,3 +17,9 @@ Validation at this milestone: frozen install with pnpm 10.15.0, workspace typech
 ## Side panel
 
 Scenarios, Data Overrides, Network Recorder and Error Observatory have dedicated views. The active scenario and stop button stay visible while switching views. The scenario editor uses a native dialog for modal focus and Escape dismissal. Frozen install, typecheck, 20 unit tests, build and 8 Playwright tests passed. Playwright checked focus recovery after Escape and no horizontal overflow at 320 px.
+
+## Scenario reuse
+
+Scenario JSON format version 1 exports one configuration and imports it as a new custom draft. The user reviews the draft before saving or activating. Export prompts the user to review request matchers and replacement values before sharing.
+
+Final local validation: frozen install, typecheck, 20 unit tests, production build and all 9 Playwright tests passed. Chromium confirmed invalid replacement JSON is rejected by the background message boundary and exercised one-shot, two-use and continuous rules. The scenario file round trip verified that an imported copy leaves the original preset and activation state intact.

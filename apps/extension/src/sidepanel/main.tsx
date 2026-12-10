@@ -20,6 +20,7 @@ import type {
   RuntimeState,
   Scenario,
 } from "@faultlab/core";
+import { isScenarioPayload } from "../shared/messages";
 import "./styles.css";
 
 const devChromeReady = import.meta.env.DEV
@@ -50,6 +51,9 @@ type RuntimeResponse = {
   screenshotDataUrl?: string;
   error?: string;
 };
+const SCENARIO_FILE_FORMAT = "faultlab-scenario";
+const SCENARIO_FILE_VERSION = 1;
+const MAX_SCENARIO_FILE_BYTES = 512 * 1024;
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 const RESOURCE_TYPES = ["fetch", "xhr", "document", "script", "image"];
 const STATUS_CODES = [401, 403, 404, 408, 429, 500, 502, 503, 504] as const;
@@ -222,6 +226,15 @@ function MutationPreview({ mutations }: { mutations: JsonMutation[] }) {
   );
 }
 
+function downloadFile(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 function EditorDialog({ children, onCancel }: {
   children: React.ReactNode;
   onCancel: () => void;
@@ -251,6 +264,7 @@ function EditorDialog({ children, onCancel }: {
 function App() {
   const [state, setState] = useState(empty);
   const [view, setView] = useState<View>("Scenarios");
+  const scenarioFile = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Scenario | null>(null);
@@ -442,12 +456,10 @@ function App() {
       injections: state.errorMonitor.injections,
       notes: state.errorMonitor.notes,
     });
-    const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `faultlab-observatory-${new Date().toISOString().slice(0, 10)}.md`;
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadFile(
+      new Blob([markdown], { type: "text/markdown" }),
+      `faultlab-observatory-${new Date().toISOString().slice(0, 10)}.md`,
+    );
   };
   const exportPdf = () => {
     const reportWindow = window.open("", "_blank", "width=900,height=700");
@@ -573,6 +585,58 @@ function App() {
       };
     }
     setDraft(scenario);
+  };
+  const importScenario = async (file: File) => {
+    setError(null);
+    try {
+      if (file.size > MAX_SCENARIO_FILE_BYTES) {
+        throw new Error("Scenario files must be at most 512 KB");
+      }
+      const payload = JSON.parse(await file.text()) as {
+        format?: unknown;
+        version?: unknown;
+        scenario?: unknown;
+      } | null;
+      if (payload?.format !== SCENARIO_FILE_FORMAT || payload.version !== SCENARIO_FILE_VERSION) {
+        throw new Error("Choose a supported FaultLab scenario file");
+      }
+      if (!isScenarioPayload(payload.scenario)) {
+        throw new Error("The scenario file contains invalid settings");
+      }
+      const { name, description, rules } = payload.scenario;
+      setDraft((current) => current ?? {
+        id: `custom-${crypto.randomUUID()}`,
+        name,
+        description,
+        rules,
+        builtIn: false,
+      });
+    } catch (error) {
+      setError(error instanceof SyntaxError
+        ? "The scenario file must contain valid JSON"
+        : error instanceof Error ? error.message : "Could not read the scenario file");
+    }
+  };
+  const exportScenario = () => {
+    if (!draft) return;
+    const draftError = validateScenario(draft);
+    if (draftError) {
+      setError(draftError);
+      return;
+    }
+    const blob = new Blob([JSON.stringify({
+      format: SCENARIO_FILE_FORMAT,
+      version: SCENARIO_FILE_VERSION,
+      scenario: draft,
+    }, null, 2)], { type: "application/json" });
+    if (blob.size > MAX_SCENARIO_FILE_BYTES) {
+      setError("Scenario files must be at most 512 KB");
+      return;
+    }
+    if (!window.confirm("The JSON file includes request matchers and replacement values. Review it before sharing. Download this scenario?")) {
+      return;
+    }
+    downloadFile(blob, "faultlab-scenario.json");
   };
   const saveDraft = async () => {
     if (!draft) return;
@@ -1003,14 +1067,31 @@ function App() {
       <section hidden={!scenarioView} className="scenario-panel">
         <div className="section-heading">
           <h2>{showingOverrides ? "Data Overrides" : "Scenarios"}</h2>
-          <button
-            type="button"
-            className="secondary add-scenario"
-            disabled={loading}
-            onClick={openNewEditor}
-          >
-            {showingOverrides ? "+ New override" : "+ New scenario"}
-          </button>
+          <div className="scenario-tools">
+            <input
+              ref={scenarioFile}
+              type="file"
+              accept=".json,application/json"
+              aria-label="Scenario JSON file"
+              hidden
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                if (file) void importScenario(file);
+              }}
+            />
+            <button type="button" className="secondary" disabled={loading} onClick={() => scenarioFile.current?.click()}>
+              Import JSON
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              disabled={loading}
+              onClick={openNewEditor}
+            >
+              {showingOverrides ? "+ New override" : "+ New scenario"}
+            </button>
+          </div>
         </div>
         {visibleScenarios.map((s) => (
           <article
@@ -1673,7 +1754,7 @@ function App() {
             )}
             {error && <p className="error" role="alert">{error}</p>}
             <div className="editor-actions">
-              {draft.builtIn ? (
+              {draft.builtIn && (
                 <button
                   className="secondary"
                   type="button"
@@ -1681,10 +1762,10 @@ function App() {
                 >
                   Reset defaults
                 </button>
-              ) : (
-                <span />
               )}
-              <span />
+              <button className="secondary export-scenario" type="button" onClick={exportScenario}>
+                Export JSON
+              </button>
               <button
                 className="secondary"
                 type="button"

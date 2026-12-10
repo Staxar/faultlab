@@ -46,6 +46,23 @@ The first public release was `0.1.0`. Version `0.2.0` added local custom scenari
 
 Custom scenario CRUD is available in the development branch after `0.1.0`: create, edit, persist, and delete local scenarios with one or more rules. Multi-tab orchestration, richer redaction, and advanced Error Observatory analysis remain planned for future updates.
 
+## Data Overrides
+
+Open **Data Overrides** in the side panel to create a rule, or select captured Fetch/XHR traffic in
+**Network Recorder** and choose **Create data override from selected API requests**. Match the endpoint,
+method and, when needed, a named GraphQL operation in a JSON POST. A blank application limit keeps the
+override active until stopped. Set a limit of 1 or more to cap successful applications per activation.
+
+Use **Set JSON value** with `/price` and `0` to simulate a free item, or set `/availability` to `false`.
+A blank pointer replaces the entire JSON response. A missing object field can be added under an existing
+parent. Paths such as `/items/0`, `/items/-` and `/items/*` target an element, append to an array or target
+all elements. Operations run in list order. Use **Preview before and after** to test them against a sample
+within the editor, then save and activate the scenario on the application tab.
+
+Use **Export JSON** in the scenario editor to download a reusable configuration. **Import JSON** opens a
+separate custom draft for review before saving. Exported files contain configured matchers and replacement
+values. Review these fields before sharing.
+
 ## Release
 
 The current development version is not yet tagged. See [CHANGELOG.md](CHANGELOG.md) for the `0.2.1` scope and [docs/releasing.md](docs/releasing.md) for the release checklist and Chrome Web Store publication steps.

@@ -91,3 +91,36 @@ test('keeps the active scenario visible across views at a narrow width', async (
   await page.getByRole('button', { name: 'Stop scenario' }).click();
   await expect(page.getByRole('status')).toContainText('Fault injection disabled');
 });
+test('exports and imports a versioned scenario as a separate editable copy', async ({ page }) => {
+  await page.getByRole('button', { name: 'Data Overrides' }).click();
+  await page.getByRole('button', { name: 'Configure Bad Data' }).click();
+  await page.getByLabel('Operation 1', { exact: true }).selectOption('set');
+  await page.getByLabel('Replacement JSON').fill('false');
+  page.once('dialog', dialog => dialog.accept());
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export JSON' }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe('faultlab-scenario.json');
+  const file = await download.path();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+  const picker = page.locator('input[aria-label="Scenario JSON file"]');
+  await picker.setInputFiles({
+    name: 'future.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ format: 'faultlab-scenario', version: 99 })),
+  });
+  await expect(page.getByRole('alert')).toHaveText('Choose a supported FaultLab scenario file');
+  const chooserPromise = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Import JSON' }).click();
+  await (await chooserPromise).setFiles(file);
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByLabel('Replacement JSON')).toHaveValue('false');
+  await expect(page.getByRole('button', { name: 'Reset defaults' })).toHaveCount(0);
+  await page.getByLabel('Scenario name').fill('Shared Bad Data');
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Configure Shared Bad Data' })).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('Fault injection disabled');
+  await page.getByRole('button', { name: 'Configure Bad Data', exact: true }).click();
+  await expect(page.getByLabel('Operation 1', { exact: true })).toHaveValue('remove');
+});

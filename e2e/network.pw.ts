@@ -91,6 +91,14 @@ test('real extension changes HTTP status and JSON then restores original respons
           },
         }],
       };
+      const invalid = structuredClone(scenario);
+      invalid.id = 'invalid-override';
+      invalid.rules[0].action.mutations[0].json = '{';
+      const rejected = await panel.evaluate(value => chrome.runtime.sendMessage({
+        type: 'CREATE_SCENARIO', scenario: value,
+      }), invalid);
+      expect(rejected.ok).toBe(false);
+
       const save = await panel.evaluate(value => chrome.runtime.sendMessage({
         type: 'CREATE_SCENARIO', scenario: value,
       }), scenario);
@@ -129,6 +137,28 @@ test('real extension changes HTTP status and JSON then restores original respons
       await activate(scenario.id);
       expect(await graphql('Product', true)).toEqual(overridden);
       expect(await graphql('Product')).toEqual(unchanged);
+      await deactivate();
+      expect(await graphql('Product')).toEqual(unchanged);
+      const updateLimit = async (maxApplications?: number) => {
+        const updated = {
+          ...scenario,
+          rules: scenario.rules.map(rule => ({ ...rule, maxApplications })),
+        };
+        const result = await panel.evaluate(value => chrome.runtime.sendMessage({
+          type: 'UPDATE_SCENARIO', scenario: value,
+        }), updated);
+        expect(result.ok, result.error).toBe(true);
+        await activate(scenario.id);
+      };
+      await updateLimit(2);
+      expect(await graphql('Product')).toEqual(overridden);
+      expect(await graphql('Product')).toEqual(overridden);
+      expect(await graphql('Product')).toEqual(unchanged);
+      await deactivate();
+      await updateLimit();
+      for (let index = 0; index < 3; index += 1) {
+        expect(await graphql('Product')).toEqual(overridden);
+      }
       await deactivate();
       expect(await graphql('Product')).toEqual(unchanged);
     } finally { await context.close(); }

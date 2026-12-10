@@ -10,7 +10,7 @@ const MAX_URL_LENGTH = 4_000;
 const MAX_MESSAGE_LENGTH = 2_000;
 const MAX_TARGET_LENGTH = 200;
 
-function isScenarioMessage(value: unknown): value is Scenario {
+export function isScenarioPayload(value: unknown): value is Scenario {
   if (typeof value !== "object" || value === null) return false;
   const scenario = value as Record<string, unknown>;
   if (
@@ -101,7 +101,7 @@ export function isRuntimeMessage(message: unknown): message is RuntimeMessage {
     return typeof candidate.enabled === "boolean";
   }
   if (candidate.type === "UPDATE_SCENARIO") {
-    return isScenarioMessage(candidate.scenario);
+    return isScenarioPayload(candidate.scenario);
   }
   if (candidate.type === "RESET_SCENARIO") {
     return (
@@ -116,7 +116,7 @@ export function isRuntimeMessage(message: unknown): message is RuntimeMessage {
     );
   }
   if (candidate.type === "CREATE_SCENARIO") {
-    return isScenarioMessage(candidate.scenario);
+    return isScenarioPayload(candidate.scenario);
   }
   if (
     candidate.type === "START_RECORDING" ||
