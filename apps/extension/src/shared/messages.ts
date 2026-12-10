@@ -1,89 +1,20 @@
-import {
-  validateScenario,
-  type RuntimeMessage,
-  type Scenario,
-} from "@faultlab/core";
-
+import type { RuntimeMessage } from "@faultlab/core";
+import { isScenarioPayload, isRecord, onlyKeys, MAX_ID_LENGTH, MAX_URL_LENGTH, MAX_MESSAGE_LENGTH, MAX_TARGET_LENGTH } from "./scenario-contract";
+export { isScenarioPayload } from "./scenario-contract";
 export const FAULTLAB_CHANNEL = "faultlab";
-const MAX_ID_LENGTH = 200;
-const MAX_URL_LENGTH = 4_000;
-const MAX_MESSAGE_LENGTH = 2_000;
-const MAX_TARGET_LENGTH = 200;
 
-export function isScenarioPayload(value: unknown): value is Scenario {
-  if (typeof value !== "object" || value === null) return false;
-  const scenario = value as Record<string, unknown>;
-  if (
-    typeof scenario.id !== "string" ||
-    scenario.id.length > MAX_ID_LENGTH ||
-    typeof scenario.name !== "string" ||
-    typeof scenario.description !== "string" ||
-    typeof scenario.builtIn !== "boolean" ||
-    !Array.isArray(scenario.rules)
-  ) {
-    return false;
-  }
-  if (
-    scenario.rules.some((rule) => {
-      if (typeof rule !== "object" || rule === null) return true;
-      const candidate = rule as Record<string, unknown>;
-      if (
-        typeof candidate.id !== "string" ||
-        candidate.id.length > MAX_ID_LENGTH ||
-        typeof candidate.name !== "string" ||
-        typeof candidate.enabled !== "boolean" ||
-        typeof candidate.matcher !== "object" ||
-        candidate.matcher === null ||
-        typeof candidate.action !== "object" ||
-        candidate.action === null
-      ) {
-        return true;
-      }
-      const matcher = candidate.matcher as Record<string, unknown>;
-      if (
-        (matcher.urlIncludes !== undefined &&
-          (typeof matcher.urlIncludes !== "string" ||
-            matcher.urlIncludes.length > MAX_URL_LENGTH)) ||
-        (matcher.urlEndpoint !== undefined &&
-          (typeof matcher.urlEndpoint !== "string" ||
-            matcher.urlEndpoint.length > MAX_URL_LENGTH)) ||
-        (matcher.graphqlOperationName !== undefined &&
-          (typeof matcher.graphqlOperationName !== "string" ||
-            matcher.graphqlOperationName.length > 100)) ||
-        (matcher.methods !== undefined &&
-          (!Array.isArray(matcher.methods) ||
-            matcher.methods.some((method) => typeof method !== "string"))) ||
-        (matcher.resourceTypes !== undefined &&
-          (!Array.isArray(matcher.resourceTypes) ||
-            matcher.resourceTypes.some((type) => typeof type !== "string")))
-      ) {
-        return true;
-      }
-      const action = candidate.action as Record<string, unknown>;
-      return (
-        action.type === "mutate" &&
-        (!Array.isArray(action.mutations) ||
-          action.mutations.some(
-            (mutation) =>
-              typeof mutation !== "object" ||
-              mutation === null ||
-              typeof (mutation as Record<string, unknown>).path !== "string" ||
-              typeof (mutation as Record<string, unknown>).op !== "string",
-          ))
-      );
-    })
-  ) {
-    return false;
-  }
-  try {
-    return validateScenario(scenario as unknown as Scenario) === null;
-  } catch {
-    return false;
-  }
-}
+const MESSAGE_KEYS: Record<RuntimeMessage["type"], readonly string[]> = {
+  GET_STATE: [], GET_DISCOVERED_DATA: [], SET_ENABLED: ["enabled"],
+  ACTIVATE_SCENARIO: ["scenarioId"], DEACTIVATE_SCENARIO: [],
+  UPDATE_SCENARIO: ["scenario"], RESET_SCENARIO: ["scenarioId"], CREATE_SCENARIO: ["scenario"],
+  DELETE_SCENARIO: ["scenarioId"], START_RECORDING: [], STOP_RECORDING: [], CLEAR_RECORDING: [],
+  CREATE_SCENARIO_FROM_RECORDING: ["name", "requestIds"], RECORD_EVENT: ["event"], REPORT_ISSUE: ["issue"],
+  START_ERROR_MONITORING: [], STOP_ERROR_MONITORING: [], CLEAR_DETECTED_ISSUES: [],
+  CREATE_NOTE: ["body", "screenshotDataUrl"], DELETE_NOTE: ["noteId"], CAPTURE_SCREENSHOT: [],
+};
 
 export function isRuntimeMessage(message: unknown): message is RuntimeMessage {
-  if (typeof message !== "object" || message == null || !("type" in message)) {
+  if (!isRecord(message) || typeof message.type !== "string" || !Object.hasOwn(MESSAGE_KEYS, message.type) || !onlyKeys(message, ["type", ...MESSAGE_KEYS[message.type as RuntimeMessage['type']]])) {
     return false;
   }
 
@@ -171,7 +102,8 @@ export function isRuntimeMessage(message: unknown): message is RuntimeMessage {
     const eventCandidate = candidate as { event?: Record<string, unknown> };
     const event = eventCandidate.event;
     if (
-      !event ||
+      !isRecord(event) ||
+      !onlyKeys(event, event.type === "navigation" ? ["id", "timestamp", "type", "url"] : ["id", "timestamp", "type", "action", "target"]) ||
       typeof event.id !== "string" ||
       event.id.length > MAX_ID_LENGTH ||
       typeof event.timestamp !== "number" ||
@@ -195,7 +127,8 @@ export function isRuntimeMessage(message: unknown): message is RuntimeMessage {
     const issueCandidate = candidate as { issue?: Record<string, unknown> };
     const issue = issueCandidate.issue;
     if (
-      !issue ||
+      !isRecord(issue) ||
+      !onlyKeys(issue, ["id", "timestamp", "type", "message", "source", "url", "status"]) ||
       typeof issue.id !== "string" ||
       issue.id.length > MAX_ID_LENGTH ||
       typeof issue.timestamp !== "number" ||
