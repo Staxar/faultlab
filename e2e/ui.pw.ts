@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 test.beforeEach(async ({ page }) => {
   await page.goto('/sidepanel.html');
   await expect(page.getByRole('heading', { name: 'FaultLab', exact: true })).toBeVisible();
@@ -54,6 +55,8 @@ test('creates an override from the recorder and previews JSON before saving', as
   await page.locator('.recorded-request').filter({ hasText: /fetch|xhr/ }).first().getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Create data override from selected API requests' }).click();
   await expect(page.getByLabel('Scenario name')).toHaveValue('Recorded data override');
+  await expect(page.getByLabel('URL match')).toHaveValue('exact');
+  await expect(page.getByLabel('Request endpoint')).toHaveValue('https://demo.local/api/cart');
   await page.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText('Enter valid replacement JSON');
   await page.getByLabel('JSON Pointer 1').fill('/availability');
@@ -91,36 +94,45 @@ test('keeps the active scenario visible across views at a narrow width', async (
   await page.getByRole('button', { name: 'Stop scenario' }).click();
   await expect(page.getByRole('status')).toContainText('Fault injection disabled');
 });
-test('exports and imports a versioned scenario as a separate editable copy', async ({ page }) => {
-  await page.getByRole('button', { name: 'Data Overrides' }).click();
-  await page.getByRole('button', { name: 'Configure Bad Data' }).click();
-  await page.getByLabel('Operation 1', { exact: true }).selectOption('set');
-  await page.getByLabel('Replacement JSON').fill('false');
-  page.once('dialog', dialog => dialog.accept());
-  const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export JSON' }).click();
-  const download = await downloadPromise;
-  expect(download.suggestedFilename()).toBe('faultlab-scenario.json');
-  const file = await download.path();
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+for (const version of [1, 2]) {
+  test(`exports and imports scenario file version ${version} as an editable copy`, async ({ page }) => {
+    await page.getByRole('button', { name: 'Data Overrides' }).click();
+    await page.getByRole('button', { name: 'Configure Bad Data' }).click();
+    await page.getByLabel('Operation 1', { exact: true }).selectOption('set');
+    await page.getByLabel('Replacement JSON').fill('false');
+    if (version === 2) {
+      await page.getByLabel('URL match').selectOption('exact');
+      await page.getByLabel('Request endpoint').fill('https://example.test/api/items');
+    }
+    page.once('dialog', dialog => dialog.accept());
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export JSON' }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe('faultlab-scenario.json');
+    const file = await download.path();
+    const exported = JSON.parse(await readFile(file, 'utf8'));
+    expect(exported.version).toBe(version);
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 
-  const picker = page.locator('input[aria-label="Scenario JSON file"]');
-  await picker.setInputFiles({
-    name: 'future.json',
-    mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify({ format: 'faultlab-scenario', version: 99 })),
+    const picker = page.locator('input[aria-label="Scenario JSON file"]');
+    await picker.setInputFiles({
+      name: 'future.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ format: 'faultlab-scenario', version: 99 })),
+    });
+    await expect(page.getByRole('alert')).toHaveText('Choose a supported FaultLab scenario file');
+    const chooserPromise = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Import JSON' }).click();
+    await (await chooserPromise).setFiles(file);
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.getByLabel('Replacement JSON')).toHaveValue('false');
+    await expect(page.getByLabel('URL match')).toHaveValue(version === 2 ? 'exact' : 'substring');
+    await expect(page.getByRole('button', { name: 'Reset defaults' })).toHaveCount(0);
+    await page.getByLabel('Scenario name').fill('Shared Bad Data');
+    await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Configure Shared Bad Data' })).toBeVisible();
+    await expect(page.getByRole('status')).toContainText('Fault injection disabled');
+    await page.getByRole('button', { name: 'Configure Bad Data', exact: true }).click();
+    await expect(page.getByLabel('Operation 1', { exact: true })).toHaveValue('remove');
   });
-  await expect(page.getByRole('alert')).toHaveText('Choose a supported FaultLab scenario file');
-  const chooserPromise = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Import JSON' }).click();
-  await (await chooserPromise).setFiles(file);
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await expect(page.getByLabel('Replacement JSON')).toHaveValue('false');
-  await expect(page.getByRole('button', { name: 'Reset defaults' })).toHaveCount(0);
-  await page.getByLabel('Scenario name').fill('Shared Bad Data');
-  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Configure Shared Bad Data' })).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('Fault injection disabled');
-  await page.getByRole('button', { name: 'Configure Bad Data', exact: true }).click();
-  await expect(page.getByLabel('Operation 1', { exact: true })).toHaveValue('remove');
-});
+}

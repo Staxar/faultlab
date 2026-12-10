@@ -4,6 +4,7 @@ import {
   createScenarioFromRecordedRequests,
   formatObservatoryMarkdown,
   groupDetectedIssues,
+  normalizeHttpEndpoint,
   parseOverrideJson,
   previewJsonMutations,
   validateScenario,
@@ -53,6 +54,7 @@ type RuntimeResponse = {
 };
 const SCENARIO_FILE_FORMAT = "faultlab-scenario";
 const SCENARIO_FILE_VERSION = 1;
+const SCENARIO_FILE_ENDPOINT_VERSION = 2;
 const MAX_SCENARIO_FILE_BYTES = 512 * 1024;
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 const RESOURCE_TYPES = ["fetch", "xhr", "document", "script", "image"];
@@ -135,6 +137,7 @@ function hasBroadMatcher(scenario: Scenario): boolean {
     const matcher = rule.matcher;
     return !(
       matcher.urlIncludes ||
+      matcher.urlEndpoint ||
       matcher.methods?.length ||
       matcher.resourceTypes?.length ||
       matcher.graphqlOperationName
@@ -506,14 +509,15 @@ function App() {
       setSelectedRecordings(new Set());
     }
   };
+  const selectedApiRequests = state.recorder.requests.filter(
+    (request) => selectedRecordings.has(request.id) &&
+      ["fetch", "xhr"].includes(request.resourceType ?? "") &&
+      normalizeHttpEndpoint(request.url),
+  );
   const openOverrideFromRecording = () => {
-    const requests = state.recorder.requests.filter(
-      (request) => selectedRecordings.has(request.id) &&
-        ["fetch", "xhr"].includes(request.resourceType ?? ""),
-    );
     const scenario = createScenarioFromRecordedRequests(
       "Recorded data override",
-      requests,
+      selectedApiRequests,
       `custom-${crypto.randomUUID()}`,
     );
     setError(null);
@@ -521,6 +525,11 @@ function App() {
       ...scenario,
       rules: scenario.rules.map((rule) => ({
         ...rule,
+        matcher: {
+          ...rule.matcher,
+          urlEndpoint: rule.matcher.urlIncludes,
+          urlIncludes: undefined,
+        },
         action: {
           type: "mutate",
           probability: 1,
@@ -597,7 +606,11 @@ function App() {
         version?: unknown;
         scenario?: unknown;
       } | null;
-      if (payload?.format !== SCENARIO_FILE_FORMAT || payload.version !== SCENARIO_FILE_VERSION) {
+      if (
+        payload?.format !== SCENARIO_FILE_FORMAT ||
+        (payload.version !== SCENARIO_FILE_VERSION &&
+          payload.version !== SCENARIO_FILE_ENDPOINT_VERSION)
+      ) {
         throw new Error("Choose a supported FaultLab scenario file");
       }
       if (!isScenarioPayload(payload.scenario)) {
@@ -624,9 +637,12 @@ function App() {
       setError(draftError);
       return;
     }
+    const version = draft.rules.some(({ matcher }) => matcher.urlEndpoint !== undefined)
+      ? SCENARIO_FILE_ENDPOINT_VERSION
+      : SCENARIO_FILE_VERSION;
     const blob = new Blob([JSON.stringify({
       format: SCENARIO_FILE_FORMAT,
-      version: SCENARIO_FILE_VERSION,
+      version,
       scenario: draft,
     }, null, 2)], { type: "application/json" });
     if (blob.size > MAX_SCENARIO_FILE_BYTES) {
@@ -702,16 +718,7 @@ function App() {
           },
     );
   const operationOptions = discoveredData?.graphqlOperations ?? [];
-  const urlOptions = draft
-    ? [
-        ...new Set([
-          ...draft.rules.flatMap((rule) =>
-            rule.matcher.urlIncludes ? [rule.matcher.urlIncludes] : [],
-          ),
-          ...(discoveredData?.urls ?? []),
-        ]),
-      ]
-    : [];
+  const urlOptions = discoveredData?.urls ?? [];
   const jsonPathOptions = discoveredData?.jsonPaths.filter(Boolean) ?? [];
   const activeScenario = state.scenarios.find(({ id }) => id === state.activeScenarioId);
   const showingOverrides = view === "Data Overrides";
@@ -852,10 +859,7 @@ function App() {
             </button>
             <button
               className="secondary create-recorded"
-              disabled={loading || !state.recorder.requests.some(
-                (request) => selectedRecordings.has(request.id) &&
-                  ["fetch", "xhr"].includes(request.resourceType ?? ""),
-              )}
+              disabled={loading || selectedApiRequests.length === 0}
               type="button"
               onClick={openOverrideFromRecording}
             >
@@ -1269,27 +1273,46 @@ function App() {
                   </select>
                 </label>
                 <label>
-                  Request endpoint
+                  URL match
                   <select
-                    value={rule.matcher.urlIncludes ?? ""}
-                    onChange={(event) =>
+                    value={rule.matcher.urlEndpoint === undefined ? "substring" : "exact"}
+                    onChange={(event) => {
+                      const exact = event.target.value === "exact";
                       updateMatcher(ruleIndex, (matcher) => ({
                         ...matcher,
-                        urlIncludes: event.target.value || undefined,
-                      }))
-                    }
+                        urlIncludes: exact ? undefined : matcher.urlEndpoint || undefined,
+                        urlEndpoint: exact ? matcher.urlIncludes ?? "" : undefined,
+                      }));
+                    }}
                   >
-                    <option value="">All observed endpoints</option>
-                    {urlOptions.map((url) => (
-                      <option key={url} value={url}>
-                        {url}
-                      </option>
-                    ))}
+                    <option value="substring">URL contains</option>
+                    <option value="exact">Exact origin and path</option>
                   </select>
-                  <span className="field-hint">
-                    Endpoints are discovered from requests after the page is
-                    refreshed.
-                  </span>
+                </label>
+                <label>
+                  Request endpoint
+                  <input
+                    value={rule.matcher.urlEndpoint ?? rule.matcher.urlIncludes ?? ""}
+                    list={`request-endpoints-${ruleIndex}`}
+                    placeholder={rule.matcher.urlEndpoint === undefined
+                      ? "Any endpoint"
+                      : "https://example.test/api/items"}
+                    maxLength={rule.matcher.urlEndpoint === undefined ? 200 : 4000}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      updateMatcher(ruleIndex, (matcher) =>
+                        matcher.urlEndpoint === undefined
+                          ? { ...matcher, urlIncludes: value || undefined }
+                          : { ...matcher, urlEndpoint: value },
+                      );
+                    }}
+                  />
+                  <datalist id={`request-endpoints-${ruleIndex}`}>
+                    {urlOptions.map((url) => <option key={url} value={url} />)}
+                  </datalist>
+                  {rule.matcher.urlEndpoint !== undefined && (
+                    <span className="field-hint">Matches the scheme, host, port and path. Query parameters may vary.</span>
+                  )}
                 </label>
                 <label>
                   GraphQL operation

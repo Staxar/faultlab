@@ -5,10 +5,11 @@ import path from 'node:path';
 test('real extension changes HTTP status and JSON then restores original responses', async () => {
   const server = createServer((req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    if (req.url === '/api/product') {
+    const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
+    if (pathname === '/api/product') {
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ id: 42, name: 'Test product', price: 129 }));
-    } else if (req.url === '/graphql' && req.method === 'POST') {
+    } else if (['/graphql', '/graphql-alt'].includes(pathname) && req.method === 'POST') {
       req.resume();
       req.on('end', () => {
         res.statusCode = 201;
@@ -76,7 +77,7 @@ test('real extension changes HTTP status and JSON then restores original respons
           enabled: true,
           maxApplications: 1,
           matcher: {
-            urlIncludes: '/graphql',
+            urlEndpoint: `http://127.0.0.1:${address.port}/graphql`,
             methods: ['POST'],
             resourceTypes: ['fetch', 'xhr'],
             graphqlOperationName: 'Product',
@@ -103,12 +104,12 @@ test('real extension changes HTTP status and JSON then restores original respons
         type: 'CREATE_SCENARIO', scenario: value,
       }), scenario);
       expect(save.ok, save.error).toBe(true);
-      const graphql = (operation: string, viaXhr = false) => target.evaluate(async ({ operation, viaXhr }) => {
+      const graphql = (operation: string, viaXhr = false, endpoint = '/graphql') => target.evaluate(async ({ operation, viaXhr, endpoint }) => {
         const body = JSON.stringify({ operationName: operation, query: `query ${operation} { stock }` });
         if (viaXhr) {
           return new Promise<{ status: number; body: unknown; etag: string | null }>((resolve, reject) => {
             const xhr = new XMLHttpRequest();
-            xhr.open('POST', '/graphql');
+            xhr.open('POST', endpoint);
             xhr.responseType = 'json';
             xhr.setRequestHeader('Content-Type', 'application/json');
             xhr.onload = () => resolve({
@@ -120,15 +121,16 @@ test('real extension changes HTTP status and JSON then restores original respons
             xhr.send(body);
           });
         }
-        const response = await fetch('/graphql', {
+        const response = await fetch(endpoint, {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
         });
         return { status: response.status, body: await response.json(), etag: response.headers.get('etag') };
-      }, { operation, viaXhr });
+      }, { operation, viaXhr, endpoint });
       const unchanged = { status: 201, body: { data: { stock: 8 } }, etag: '"original"' };
       const overridden = { status: 201, body: { data: { stock: 0, available: false } }, etag: null };
       await activate(scenario.id);
       expect(await graphql('Other')).toEqual(unchanged);
+      expect(await graphql('Product', false, '/graphql-alt')).toEqual(unchanged);
       const parallel = await Promise.all([graphql('Product'), graphql('Product', true), graphql('Product')]);
       expect(parallel.filter(response => response.etag === null)).toEqual([overridden]);
       expect(parallel.filter(response => response.etag !== null)).toEqual([unchanged, unchanged]);
@@ -151,7 +153,7 @@ test('real extension changes HTTP status and JSON then restores original respons
         await activate(scenario.id);
       };
       await updateLimit(2);
-      expect(await graphql('Product')).toEqual(overridden);
+      expect(await graphql('Product', false, '/graphql?region=AU')).toEqual(overridden);
       expect(await graphql('Product')).toEqual(overridden);
       expect(await graphql('Product')).toEqual(unchanged);
       await deactivate();

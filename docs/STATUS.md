@@ -23,3 +23,9 @@ Scenarios, Data Overrides, Network Recorder and Error Observatory have dedicated
 Scenario JSON format version 1 exports one configuration and imports it as a new custom draft. The user reviews the draft before saving or activating. Export prompts the user to review request matchers and replacement values before sharing.
 
 Final local validation: frozen install, typecheck, 20 unit tests, production build and all 9 Playwright tests passed. Chromium confirmed invalid replacement JSON is rejected by the background message boundary and exercised one-shot, two-use and continuous rules. The scenario file round trip verified that an imported copy leaves the original preset and activation state intact.
+
+## Exact endpoint matching
+
+Recorder-created overrides match the HTTP(S) scheme, host, port and path. Query parameters may vary. Rules can still use the existing substring matcher, and the editor lets users choose either mode. Scenario files that include an exact matcher use version 2 so older clients reject the new field instead of interpreting the rule as a broader match. Other files use version 1.
+
+Validation: frozen install, typecheck, 21 unit tests, production build and all 10 Playwright tests passed. Real Chromium left the neighboring GraphQL path untouched, applied the override with a different query, and preserved operation matching and application limits. Playwright also verified both scenario file versions.

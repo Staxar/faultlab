@@ -9,6 +9,7 @@ All notable FaultLab changes are documented here.
 - Enforce response application limits across concurrent requests and preserve the original bytes for no-op mutations.
 - Switch between dedicated scenario, override, recorder and observatory views while keeping a stop control visible.
 - Import and export local, versioned scenario JSON. Imported configurations open as editable copies.
+- Match exact HTTP(S) origins and paths in recorder-created overrides, with editable URL matching modes.
 
 ## [0.2.1] - 2026-09-14
 

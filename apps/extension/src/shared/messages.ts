@@ -44,6 +44,9 @@ export function isScenarioPayload(value: unknown): value is Scenario {
         (matcher.urlIncludes !== undefined &&
           (typeof matcher.urlIncludes !== "string" ||
             matcher.urlIncludes.length > MAX_URL_LENGTH)) ||
+        (matcher.urlEndpoint !== undefined &&
+          (typeof matcher.urlEndpoint !== "string" ||
+            matcher.urlEndpoint.length > MAX_URL_LENGTH)) ||
         (matcher.graphqlOperationName !== undefined &&
           (typeof matcher.graphqlOperationName !== "string" ||
             matcher.graphqlOperationName.length > 100)) ||

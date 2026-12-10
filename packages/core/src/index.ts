@@ -23,6 +23,7 @@ export type RuleAction =
 
 export interface RequestMatcher {
   urlIncludes?: string;
+  urlEndpoint?: string;
   methods?: string[];
   resourceTypes?: string[];
   graphqlOperationName?: string;
@@ -294,6 +295,15 @@ export function validateScenario(scenario: Scenario): string | null {
       return "URL matcher is too long";
     }
     if (
+      rule.matcher.urlEndpoint !== undefined &&
+      (rule.matcher.urlIncludes ||
+        rule.matcher.urlEndpoint.length > 4_000 ||
+        !normalizeHttpEndpoint(rule.matcher.urlEndpoint) ||
+        /[?#]/.test(rule.matcher.urlEndpoint))
+    ) {
+      return "Enter an exact HTTP or HTTPS endpoint without a query or fragment";
+    }
+    if (
       rule.matcher.graphqlOperationName &&
       (rule.matcher.graphqlOperationName.length > 100 ||
         !/^[_A-Za-z][_0-9A-Za-z]*$/.test(rule.matcher.graphqlOperationName))
@@ -432,6 +442,10 @@ export function matchesRule(rule: FaultRule, request: RequestContext): boolean {
   if (!rule.enabled) return false;
   const m = rule.matcher;
   if (m.urlIncludes && !request.url.includes(m.urlIncludes)) return false;
+  if (m.urlEndpoint !== undefined) {
+    const endpoint = normalizeHttpEndpoint(m.urlEndpoint);
+    if (!endpoint || endpoint !== normalizeHttpEndpoint(request.url)) return false;
+  }
   if (
     m.methods?.length &&
     !m.methods.some((x) => x.toUpperCase() === request.method.toUpperCase())
@@ -493,6 +507,16 @@ export function createScenarioFromRecordedRequests(
   };
 }
 
+export function normalizeHttpEndpoint(value: string): string | undefined {
+  try {
+    const url = new URL(value);
+    if ((url.protocol === "http:" || url.protocol === "https:") && !url.username && !url.password) {
+      return `${url.origin}${url.pathname}`;
+    }
+  } catch {
+    return undefined;
+  }
+}
 function normalizeRecordedEndpoint(value: string): string | undefined {
   try {
     const url = new URL(value);
