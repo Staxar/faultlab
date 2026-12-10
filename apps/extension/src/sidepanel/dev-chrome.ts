@@ -6,6 +6,7 @@ import {
   type RecordedRequest,
   type RuntimeMessage,
   type RuntimeState,
+  type ResponseSample,
 } from "@faultlab/core";
 
 type DevResponse = {
@@ -17,6 +18,8 @@ type DevResponse = {
     jsonPaths: string[];
   };
   screenshotDataUrl?: string;
+  sample?: ResponseSample;
+  sampleCaptureEnabled?: boolean;
   error?: string;
 };
 
@@ -100,6 +103,7 @@ const sampleIssues: DetectedIssue[] = [
   },
 ];
 
+let sampleCaptureEnabled=false;
 let state: RuntimeState = {
   enabled: false,
   activeScenarioId: null,
@@ -138,6 +142,15 @@ export function installDevChrome(): void {
     sendMessage: async (message: RuntimeMessage): Promise<DevResponse> => {
       await new Promise((resolve) => window.setTimeout(resolve, 80));
       switch (message.type) {
+        case "GET_SAMPLE_STATUS":
+          return {ok:true,sampleCaptureEnabled};
+        case "SET_SAMPLE_CAPTURE":
+          sampleCaptureEnabled=message.enabled&&state.recorder.active;
+          return {ok:true,sampleCaptureEnabled};
+        case "CLEAR_RESPONSE_SAMPLES":
+          return {ok:true,sampleCaptureEnabled};
+        case "GET_RESPONSE_SAMPLE":
+          return {ok:true,sample:{state:"unavailable",reason:sampleCaptureEnabled?"not-captured":"disabled"}};
         case "GET_STATE":
           return response();
         case "GET_DISCOVERED_DATA":
@@ -195,6 +208,7 @@ export function installDevChrome(): void {
           };
           return response();
         case "STOP_RECORDING":
+          sampleCaptureEnabled=false;
           state = { ...state, recorder: { ...state.recorder, active: false, tabId: null } };
           return response();
         case "CLEAR_RECORDING":

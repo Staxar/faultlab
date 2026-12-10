@@ -270,9 +270,18 @@ const VALID_ERROR_STATUSES = new Set([
   401, 403, 404, 408, 429, 500, 502, 503, 504,
 ]);
 
+export type ResponseSample =
+  | { state: "pending" }
+  | { state: "available"; body: string; bytes: number }
+  | { state: "unavailable"; reason: "disabled" | "not-captured" | "non-json" | "too-large" | "too-deep" | "invalid-json" | "unreadable" | "redirect" | "busy" };
+
 export type RuntimeMessage =
   | { type: "GET_STATE" }
   | { type: "GET_DISCOVERED_DATA" }
+  | { type: "GET_SAMPLE_STATUS" }
+  | { type: "SET_SAMPLE_CAPTURE"; enabled: boolean }
+  | { type: "GET_RESPONSE_SAMPLE"; requestId: string }
+  | { type: "CLEAR_RESPONSE_SAMPLES" }
   | { type: "SET_ENABLED"; enabled: boolean }
   | { type: "ACTIVATE_SCENARIO"; scenarioId: string }
   | { type: "DEACTIVATE_SCENARIO" }

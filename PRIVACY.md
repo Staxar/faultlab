@@ -1,6 +1,6 @@
 # FaultLab Privacy Policy
 
-Last updated: 2026-09-14
+Last updated: 2026-12-10
 
 FaultLab is a Chrome extension for testing web applications with controlled network and JSON failure
 injection. FaultLab is local-first: it does not require an account, does not operate a FaultLab backend,
@@ -16,7 +16,8 @@ FaultLab processes the following data only in the browser where it is installed:
 - navigation URLs and bounded DOM target descriptions for the selected tab while recording;
 - console, runtime, unhandled Promise, and failed-network issue metadata while error monitoring is active;
 - investigation note text and screenshots explicitly captured or saved by the user;
-- matched response bodies temporarily in memory when the user activates JSON response mutation.
+- matched response bodies temporarily in memory when the user activates JSON response mutation;
+- optional JSON Fetch/XHR response samples from the selected tab, only after explicitly enabling response capture while recording.
 
 FaultLab does not intentionally persist request bodies, form values, cookies, passwords, tokens, or matched
 response bodies. URLs, source paths, error messages, and screenshots may still contain sensitive data
@@ -32,11 +33,13 @@ each.
 You can clear recorder data, detected issues, notes, and screenshots from the Side Panel. Removing the
 extension removes its local storage.
 
+Response samples are held in memory only, limited to 256 KiB per sample, 4 MiB of sample data and 100 entries. They are cleared on navigation, stop, detach, explicit clear or worker restart; capture is off by default. They are not included in automatic reports or scenario exports. The displayed preview may contain sensitive values; review before manually copying or authoring a replacement. Chromium can buffer network data internally; limits apply to FaultLab's retained samples, not total browser heap.
+
 ## Permissions
 
 - `activeTab`: allows user-invoked screenshot capture for the current tab.
 - `debugger`: attaches the Chrome Debugger Protocol to the selected tab so FaultLab can pause requests,
-  inject failures, read matched response bodies for JSON mutation, throttle traffic, and observe selected
+  inject failures, read matched response bodies for JSON mutation or explicitly opted-in response samples, throttle traffic, and observe selected
   error events.
 - `storage`: stores scenarios and bounded investigation data locally.
 - `sidePanel`: provides the FaultLab Side Panel.

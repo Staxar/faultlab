@@ -21,10 +21,12 @@ import type {
   RecordedRequest,
   RuntimeMessage,
   RuntimeState,
+  ResponseSample,
   Scenario,
 } from "@faultlab/core";
 import { isScenarioPayload } from "../shared/scenario-contract";
 import { scenarioRecipes } from "./scenario-recipes";
+import { ResponseSamplesPanel } from "./response-samples-panel";
 import "./styles.css";
 
 const devChromeReady = import.meta.env.DEV
@@ -53,6 +55,8 @@ type RuntimeResponse = {
     jsonPaths: string[];
   };
   screenshotDataUrl?: string;
+  sample?: ResponseSample;
+  sampleCaptureEnabled?: boolean;
   error?: string;
 };
 const SCENARIO_FILE_FORMAT = "faultlab-scenario";
@@ -863,6 +867,7 @@ function App() {
             Clear
           </button>
         </div>
+        {view === "Network Recorder" && state.recorder.active && <ResponseSamplesPanel requests={state.recorder.requests} send={send}/>}
         {state.recorder.requests.length === 0 && (
           <p className="empty-state">Start recording and exercise your app to collect requests from the selected tab.</p>
         )}

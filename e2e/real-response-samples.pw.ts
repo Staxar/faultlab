@@ -1,0 +1,119 @@
+import {test,expect,chromium,type Page,type Worker} from "@playwright/test";
+import {createServer} from "node:http";
+import {readFile} from "node:fs/promises";
+import path from "node:path";
+import type {RecordedRequest} from "../packages/core/src/index";
+
+const secret="synthetic-response-sentinel";
+async function fixture(run:(panel:Page,target:Page,worker:Worker,origin:string,calls:string[])=>Promise<void>){
+  const calls:string[]=[];
+  const server=createServer((req,res)=>{
+    res.setHeader("Cache-Control","no-store");
+    if(req.url?.startsWith("/api/")){
+      const name=req.url.slice(5);calls.push(name);
+      res.setHeader("Content-Type",name==="text"?"text/plain":"application/json");
+      if(name==="text")res.end("upstream text");
+      else if(name==="large")res.end(JSON.stringify({data:"x".repeat(300*1024)}));
+      else if(name==="invalid")res.end("{");
+      else res.end(JSON.stringify({name,private:secret}));
+    }else{res.setHeader("Content-Type","text/html");res.end("<html><title>Sample fixture</title></html>");}
+  });
+  await new Promise<void>((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
+  try{
+    const address=server.address();if(!address||typeof address==="string")throw Error("Missing port");
+    const origin=`http://127.0.0.1:${address.port}`,extension=path.resolve("apps/extension/dist");
+    const context=await chromium.launchPersistentContext("",{channel:"chromium",headless:true,args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`]});
+    try{
+      const worker=context.serviceWorkers()[0]??await context.waitForEvent("serviceworker");
+      const panel=await context.newPage();await panel.goto(`chrome-extension://${new URL(worker.url()).host}/sidepanel.html`);
+      const target=await context.newPage();await target.goto(origin+"/");await target.bringToFront();
+      await run(panel,target,worker,origin,calls);
+    }finally{await context.close();}
+  }finally{await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));}
+}
+const send=(panel:Page,message:unknown)=>panel.evaluate(value=>chrome.runtime.sendMessage(value),message);
+async function ok(panel:Page,message:unknown){const result=await send(panel,message);expect(result.ok,result.error).toBe(true);return result;}
+const fetchBody=(target:Page,name:string)=>target.evaluate(async name=>{const r=await fetch("/api/"+name);return {status:r.status,body:await r.text()};},name);
+async function requestId(panel:Page,origin:string,name:string){
+  const find=async()=>((await ok(panel,{type:"GET_STATE"})).state.recorder.requests as RecordedRequest[]).slice().reverse().find(r=>r.url===origin+"/api/"+name&&r.durationMs!==undefined)?.id;
+  await expect.poll(find).toBeTruthy();return (await find())!;
+}
+const sample=(panel:Page,requestId:string)=>ok(panel,{type:"GET_RESPONSE_SAMPLE",requestId}).then(r=>r.sample);
+
+test("[FL-004-02] opt-in reads real selected JSON, clears UI and storage remains body-free",async()=>{
+  await fixture(async(panel,target,worker,origin,calls)=>{
+    await worker.evaluate(()=>{
+      const commands:string[]=[];const original=chrome.debugger.sendCommand.bind(chrome.debugger);
+      chrome.debugger.sendCommand=((...args:Parameters<typeof chrome.debugger.sendCommand>)=>{commands.push(args[1]);return original(...args);}) as typeof chrome.debugger.sendCommand;
+      Object.assign(globalThis,{sampleCommands:commands});
+    });
+    await ok(panel,{type:"START_RECORDING"});
+    const original=await fetchBody(target,"before");
+    expect(original).toEqual({status:200,body:JSON.stringify({name:"before",private:secret})});
+    const before=await requestId(panel,origin,"before");
+    expect(await sample(panel,before)).toEqual({state:"unavailable",reason:"disabled"});
+    expect(await worker.evaluate(()=> (globalThis as unknown as {sampleCommands:string[]}).sampleCommands)).not.toContain("Network.getResponseBody");
+    await panel.getByRole("button",{name:"Network Recorder",exact:true}).click();
+    await panel.getByRole("button",{name:"Enable response capture",exact:true}).click();
+    await expect(panel.getByRole("button",{name:"Disable response capture",exact:true})).toBeVisible();
+    expect(await sample(panel,before)).toMatchObject({reason:"not-captured"});
+    const received=await fetchBody(target,"selected");
+    expect(received.body).toContain(secret);
+    const id=await requestId(panel,origin,"selected");
+    await expect.poll(()=>sample(panel,id)).toEqual({state:"available",body:received.body,bytes:Buffer.byteLength(received.body)});
+    const select=panel.getByLabel("Inspect response");
+    await expect(select.locator("option").filter({hasText:"/api/selected"})).toHaveCount(1);
+    await select.selectOption(id);
+    await expect(panel.getByLabel("Captured JSON response")).toHaveText(received.body);
+    const storage=()=>worker.evaluate(async()=>await chrome.storage.local.get(null));
+    expect(JSON.stringify(await storage())).not.toContain(secret);
+    await panel.getByRole("button",{name:"Error Observatory",exact:true}).click();
+    const download=panel.waitForEvent("download");
+    await panel.getByRole("button",{name:"Export Markdown"}).click();
+    const file=await (await download).path();
+    expect(await readFile(file,"utf8")).not.toContain(secret);
+    await panel.getByRole("button",{name:"Network Recorder",exact:true}).click();
+    await panel.getByRole("button",{name:"Clear response samples",exact:true}).click();
+    await expect(panel.getByLabel("Captured JSON response")).toHaveCount(0);
+    expect(await sample(panel,id)).toMatchObject({reason:"not-captured"});
+    await fetchBody(target,"after-clear");
+    const again=await requestId(panel,origin,"after-clear");
+    await expect.poll(()=>sample(panel,again)).toMatchObject({state:"available"});
+    await panel.getByLabel("Inspect response").selectOption(again);
+    await expect(panel.getByLabel("Captured JSON response")).toContainText(secret);
+    await panel.getByRole("button",{name:"Stop recording",exact:true}).click();
+    await expect(panel.getByLabel("Captured JSON response")).toHaveCount(0);
+    expect(await sample(panel,again)).toMatchObject({reason:"disabled"});
+    expect(JSON.stringify(await storage())).not.toContain(secret);
+    expect(calls).toEqual(["before","selected","after-clear"]);
+  });
+});
+
+test("[FL-004-03] explains unsupported and unreadable samples and clears on detach without changing traffic",async()=>{
+  await fixture(async(panel,target,worker,origin,calls)=>{
+    await ok(panel,{type:"START_RECORDING"});
+    await ok(panel,{type:"SET_SAMPLE_CAPTURE",enabled:true});
+    for(const [name,reason] of [["text","non-json"],["large","too-large"],["invalid","invalid-json"]]){
+      const received=await fetchBody(target,name);
+      expect(received.status).toBe(200);
+      if(name==="text")expect(received.body).toBe("upstream text");
+      if(name==="large")expect(JSON.parse(received.body).data).toHaveLength(300*1024);
+      if(name==="invalid")expect(received.body).toBe("{");
+      const id=await requestId(panel,origin,name);
+      await expect.poll(()=>sample(panel,id)).toEqual({state:"unavailable",reason});
+    }
+    // Inject a CDP read failure only, not a network response; real fixture still receives the request.
+    await worker.evaluate(()=>{
+      const original=chrome.debugger.sendCommand.bind(chrome.debugger);
+      chrome.debugger.sendCommand=((...args:Parameters<typeof chrome.debugger.sendCommand>)=>args[1]==="Network.getResponseBody"?Promise.reject(Error("Synthetic CDP read failure")):original(...args)) as typeof chrome.debugger.sendCommand;
+    });
+    const received=await fetchBody(target,"unreadable");
+    expect(received.body).toContain(secret);
+    const id=await requestId(panel,origin,"unreadable");
+    await expect.poll(()=>sample(panel,id)).toEqual({state:"unavailable",reason:"unreadable"});
+    await target.close();
+    await expect.poll(()=>sample(panel,id)).toEqual({state:"unavailable",reason:"disabled"});
+    expect(calls).toEqual(["text","large","invalid","unreadable"]);
+    expect(JSON.stringify(await worker.evaluate(async()=>await chrome.storage.local.get(null)))).not.toContain(secret);
+  });
+});

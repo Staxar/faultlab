@@ -185,6 +185,18 @@ chrome.runtime.onMessage.addListener(
       if (typedMessage.type === "GET_DISCOVERED_DATA") {
         return { ok: true, discovered: networkAdapter.getDiscoveredData() };
       }
+      if (typedMessage.type === "GET_SAMPLE_STATUS" || typedMessage.type === "SET_SAMPLE_CAPTURE" ||
+          typedMessage.type === "GET_RESPONSE_SAMPLE" || typedMessage.type === "CLEAR_RESPONSE_SAMPLES") {
+        // Content scripts/web pages cannot read samples or opt in on behalf of the user.
+        if (!sender.url?.startsWith(chrome.runtime.getURL(""))) return {ok:false,error:"Extension page required"};
+        if (typedMessage.type === "SET_SAMPLE_CAPTURE") {
+          if (typedMessage.enabled && (!state.recorder.active || networkAdapter.attachedTabId === null)) return {ok:false,error:"Start recording first"};
+          networkAdapter.setSampleCapture(typedMessage.enabled);
+        }
+        if (typedMessage.type === "CLEAR_RESPONSE_SAMPLES") networkAdapter.clearResponseSamples();
+        if (typedMessage.type === "GET_RESPONSE_SAMPLE") return {ok:true,sample:networkAdapter.getResponseSample(typedMessage.requestId)};
+        return {ok:true,sampleCaptureEnabled:networkAdapter.sampleCaptureEnabled};
+      }
       if (typedMessage.type === "CAPTURE_SCREENSHOT") {
         try {
           let tab: chrome.tabs.Tab | undefined;
