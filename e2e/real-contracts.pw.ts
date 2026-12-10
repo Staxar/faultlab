@@ -1,6 +1,7 @@
 import { test, expect, chromium } from "@playwright/test";
 import { createServer } from "node:http";
 import path from "node:path";
+import type { RuntimeState } from "../packages/core/src/index";
 
 test("[FL-001-03] invalid runtime messages leave real storage and active injection unchanged", async () => {
   const server = createServer((req, res) => {
@@ -28,13 +29,14 @@ test("[FL-001-03] invalid runtime messages leave real storage and active injecti
       expect((await send({type:"ACTIVATE_SCENARIO",scenarioId:"backend-down"})).ok).toBe(true);
       expect(await request()).toBe(500);
       const before=await readStorage();
-      expect(before.enabled).toBe(true);
-      expect(before.activeScenarioId).toBe("backend-down");
+      expect(before).toMatchObject({enabled:true,activeScenarioId:"backend-down",scenarios:expect.arrayContaining([expect.objectContaining({id:"backend-down"})])});
+      const active = (before as RuntimeState).scenarios.find(scenario=>scenario.id==="backend-down");
+      if (!active) throw new Error("Missing active preset in persisted state");
       const invalid=[
         {type:"SET_ENABLED",enabled:"false"},
         {type:"DEACTIVATE_SCENARIO",unexpected:true},
         {type:"ACTIVATE_SCENARIO",scenarioId:"x".repeat(201)},
-        {type:"UPDATE_SCENARIO",scenario:{...before.scenarios[0],rules:[{...before.scenarios[0].rules[0],action:{type:"error",status:500,probability:"1"}}]}},
+        {type:"UPDATE_SCENARIO",scenario:{...active,rules:[{...active.rules[0],action:{type:"error",status:500,probability:"1"}}]}},
         {type:"CREATE_NOTE",body:"x".repeat(2001)},
         {type:"UNKNOWN"},
       ];
