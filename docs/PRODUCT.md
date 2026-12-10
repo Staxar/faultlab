@@ -9,7 +9,7 @@ PRs #18–24: local network faults (HTTP error, delay, timeout, throttle, offlin
 ## Confirmed usability gaps
 - Endpoint/operation/JSON field selects became datalist text inputs in #20; suggestions are hard to discover.
 - Observed URLs/operations/paths are global; paths populated only for matching response actions, not passive discovery.
-- Recorder contains request metadata, not actual response samples. Preview currently starts blank; users paste JSON and enter pointers. Off/no active capture means no observation.
+- FL-003 and FL-004 introduced independent passive observation and optional transient actual response samples. The advanced override preview still starts blank; users must enter pointers until FL-007/008.
 - Oversized editor, inconsistent terminology, separate recorder/override flow and weak feedback on matching. Screenshots from owner support these issues; no fresh usability session performed here.
 - Side panel main.tsx ~1919 lines; network adapter ~886 lines; background service worker owns lifecycle/storage/validation. Split gradually, not rewrite.
 - Existing runtime selects first matching action; no explicit overlap explanation. Error correlation by request ID or time/origin is heuristic.

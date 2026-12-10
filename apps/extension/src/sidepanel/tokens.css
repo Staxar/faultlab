@@ -1,0 +1,17 @@
+:root {
+  color-scheme: dark;
+  --fl-bg: #101319;
+  --fl-surface: #191e27;
+  --fl-raised: #202630;
+  --fl-border: #343c49;
+  --fl-text: #e7e9ef;
+  --fl-muted: #a7afbf;
+  --fl-subtle: #929cad;
+  --fl-accent: #f07842;
+  --fl-accent-text: #ffc4a5;
+  --fl-success: #3acb91;
+  --fl-radius: 8px;
+  --fl-space: 8px;
+  --fl-font: Inter, system-ui, sans-serif;
+  --fl-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+}

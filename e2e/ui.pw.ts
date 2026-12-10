@@ -18,14 +18,14 @@ test('scenario creation, editing and deletion', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Configure E2E renamed scenario' })).toHaveCount(0);
 });
 test('recorder starts and stops', async ({ page }) => {
-  await page.getByRole('button', { name: 'Network Recorder' }).click();
+  await page.getByRole('button', { name: 'Explorer' }).click();
   await page.getByRole('button', { name: 'Start recording' }).click();
   await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible();
   await page.getByRole('button', { name: 'Stop recording' }).click();
   await expect(page.getByRole('button', { name: 'Start recording' })).toBeVisible();
 });
 test('monitoring and investigation notes', async ({ page }) => {
-  await page.getByRole('button', { name: 'Error Observatory' }).click();
+  await page.getByRole('button', { name: 'Diagnostics' }).click();
   await page.getByRole('button', { name: 'Start monitoring' }).click();
   await expect(page.getByRole('button', { name: 'Stop monitoring' })).toBeVisible();
   await page.getByRole('button', { name: 'Stop monitoring' }).click();
@@ -36,20 +36,20 @@ test('monitoring and investigation notes', async ({ page }) => {
   await expect(page.getByText('E2E investigation evidence', { exact: true })).toHaveCount(0);
 });
 test('capture development UI for review', async ({ page }, info) => {
-  await page.getByRole('button', { name: 'Network Recorder' }).click();
+  await page.getByRole('button', { name: 'Explorer' }).click();
   await page.getByRole('button', { name: 'Start recording' }).click();
   await expect(page.getByRole('button', { name: 'Stop recording' })).toBeVisible();
-  await page.getByRole('button', { name: 'Error Observatory' }).click();
+  await page.getByRole('button', { name: 'Diagnostics' }).click();
   await page.getByRole('button', { name: 'Start monitoring' }).click();
   await expect(page.getByRole('button', { name: 'Stop monitoring' })).toBeVisible();
   await page.screenshot({ path: info.outputPath('sidepanel.png'), fullPage: true });
-  await page.getByRole('button', { name: 'Data Overrides' }).click();
+  await page.getByRole('button', { name: 'Overrides' }).click();
   await page.getByRole('button', { name: 'Configure Bad Data' }).click();
   await expect(page.getByRole('heading', { name: 'Bad Data', exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('bad-data-editor.png'), fullPage: true });
 });
 test('creates an override from the recorder and previews JSON before saving', async ({ page }, info) => {
-  await page.getByRole('button', { name: 'Network Recorder' }).click();
+  await page.getByRole('button', { name: 'Explorer' }).click();
   await page.getByRole('button', { name: 'Start recording' }).click();
   await page.getByRole('button', { name: 'Stop recording' }).click();
   await page.locator('.recorded-request').filter({ hasText: /fetch|xhr/ }).first().getByRole('checkbox').check();
@@ -80,9 +80,9 @@ test('keeps the active scenario visible across views at a narrow width', async (
   await page.setViewportSize({ width: 320, height: 760 });
   await page.getByRole('button', { name: /Backend Down/ }).first().click();
   await expect(page.getByRole('status')).toContainText('Active · Backend Down');
-  await page.getByRole('button', { name: 'Data Overrides' }).click();
+  await page.getByRole('button', { name: 'Overrides' }).click();
   await expect(page.getByRole('heading', { name: 'Data Overrides' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Data Overrides' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('button', { name: 'Overrides' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('status')).toContainText('Active · Backend Down');
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await page.screenshot({ path: info.outputPath('narrow-data-overrides.png') });
@@ -96,7 +96,7 @@ test('keeps the active scenario visible across views at a narrow width', async (
 });
 for (const version of [1, 2]) {
   test(`exports and imports scenario file version ${version} as an editable copy`, async ({ page }) => {
-    await page.getByRole('button', { name: 'Data Overrides' }).click();
+    await page.getByRole('button', { name: 'Overrides' }).click();
     await page.getByRole('button', { name: 'Configure Bad Data' }).click();
     await page.getByLabel('Operation 1', { exact: true }).selectOption('set');
     await page.getByLabel('Replacement JSON').fill('false');
@@ -139,7 +139,7 @@ for (const version of [1, 2]) {
 
 test('edits and shares an ordered response sequence in the narrow panel', async ({ page }, info) => {
   await page.setViewportSize({ width: 320, height: 760 });
-  await page.getByRole('button', { name: 'Data Overrides' }).click();
+  await page.getByRole('button', { name: 'Overrides' }).click();
   await page.getByRole('button', { name: '+ New override' }).click();
   await page.getByLabel('Scenario name').fill('Stock progression');
   await page.getByLabel('Rule action').selectOption('sequence');
@@ -178,7 +178,7 @@ test('opens recipes as independent drafts without changing the active scenario',
   await expect(page.getByRole('button', { name: 'Use recipe: First checkout attempt fails' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Use recipe: Polling transition' })).toHaveCount(0);
   await page.getByRole('button', { name: /^Backend Down/ }).click();
-  await page.getByRole('button', { name: 'Data Overrides' }).click();
+  await page.getByRole('button', { name: 'Overrides' }).click();
   await expect(page.getByRole('button', { name: 'Use recipe: First checkout attempt fails' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Use recipe: Polling transition' })).toBeVisible();
   await page.screenshot({ path: info.outputPath('qa-recipes.png') });
@@ -199,4 +199,61 @@ test('opens recipes as independent drafts without changing the active scenario',
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Configure Polling transition' })).toHaveCount(0);
   await expect(page.getByRole('status')).toContainText('Active · Backend Down');
+});
+
+test("[FL-005-02] workspace keyboard navigation, focus and responsive layouts", async ({page},info)=>{
+  const nav=page.getByRole("navigation",{name:"FaultLab tools"});
+  for(const width of [320,480,960]){
+    await page.setViewportSize({width,height:800});
+    await nav.getByRole("button",{name:"Explorer",exact:true}).focus();
+    await expect(nav.getByRole("button",{name:"Explorer",exact:true})).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading",{name:"Network Recorder",exact:true})).toBeVisible();
+    await expect(nav.getByRole("button",{name:"Explorer",exact:true})).toHaveAttribute("aria-current","page");
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+    await page.screenshot({path:info.outputPath("workspace-explorer-"+width+".png"),fullPage:true});
+    await page.keyboard.press("Tab");
+    await expect(nav.getByRole("button",{name:"Overrides",exact:true})).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(page.getByRole("heading",{name:"Data Overrides",exact:true})).toBeVisible();
+    await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+    await page.screenshot({path:info.outputPath("workspace-overrides-"+width+".png"),fullPage:true});
+    await page.getByRole("button",{name:"+ New override",exact:true}).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("button",{name:"+ New override",exact:true})).toBeFocused();
+    await nav.getByRole("button",{name:"Scenarios",exact:true}).click();
+    await expect(page.getByRole("heading",{name:"Scenarios",exact:true})).toBeVisible();
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+    await page.screenshot({path:info.outputPath("workspace-scenarios-"+width+".png"),fullPage:true});
+    await nav.getByRole("button",{name:"Diagnostics",exact:true}).click();
+    await expect(page.getByRole("heading",{name:"Error Observatory",exact:true})).toBeVisible();
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+    await page.screenshot({path:info.outputPath("workspace-diagnostics-"+width+".png"),fullPage:true});
+  }
+});
+test("[FL-005-03] workspace preserves legacy scenario, recording and investigation controls",async({page})=>{
+  const nav=page.getByRole("navigation",{name:"FaultLab tools"});
+  await page.getByRole("button",{name:/^Backend Down/}).click();
+  await expect(page.getByRole("status")).toContainText("Active · Backend Down");
+  await nav.getByRole("button",{name:"Explorer",exact:true}).click();
+  await page.getByRole("button",{name:"Start recording",exact:true}).click();
+  await expect(page.getByLabel("Capture on",{exact:true})).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("Active · Backend Down");
+  await nav.getByRole("button",{name:"Diagnostics",exact:true}).click();
+  await page.getByRole("button",{name:"Start monitoring",exact:true}).click();
+  await expect(page.getByLabel("Monitoring on",{exact:true})).toBeVisible();
+  await expect(page.getByLabel("Capture on",{exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Stop scenario",exact:true}).click();
+  await expect(page.getByRole("status")).toContainText("Fault injection disabled");
+  await expect(page.getByLabel("Capture on",{exact:true})).toBeVisible();
+  await expect(page.getByLabel("Monitoring on",{exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Stop monitoring",exact:true}).click();
+  await expect(page.getByLabel("Monitoring off",{exact:true})).toBeVisible();
+  await nav.getByRole("button",{name:"Explorer",exact:true}).click();
+  await page.getByRole("button",{name:"Stop recording",exact:true}).click();
+  await expect(page.getByLabel("Capture off",{exact:true})).toBeVisible();
+  await expect(page.locator(".recorded-request").first()).toBeVisible();
 });

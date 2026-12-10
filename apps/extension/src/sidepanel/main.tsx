@@ -17,21 +17,18 @@ import type {
   RequestMatcher,
   RuleAction,
   DetectedIssue,
-  RecordedEvent,
-  RecordedRequest,
   RuntimeMessage,
   RuntimeState,
-  ResponseSample,
   Scenario,
 } from "@faultlab/core";
 import { isScenarioPayload } from "../shared/scenario-contract";
 import { scenarioRecipes } from "./scenario-recipes";
-import { ResponseSamplesPanel } from "./response-samples-panel";
+import { WorkspaceShell } from "./workspace-shell";
+import { RecorderPanel } from "./recorder-panel";
+import { type View } from "./workspace-state";
+import { devChromeReady, send, type RuntimeResponse } from "./runtime-client";
+import "./tokens.css";
 import "./styles.css";
-
-const devChromeReady = import.meta.env.DEV
-  ? import("./dev-chrome").then(({ installDevChrome }) => installDevChrome())
-  : Promise.resolve();
 
 const empty: RuntimeState = {
   enabled: false,
@@ -45,19 +42,6 @@ const empty: RuntimeState = {
     injections: [],
     notes: [],
   },
-};
-type RuntimeResponse = {
-  ok: boolean;
-  state?: RuntimeState;
-  discovered?: {
-    urls: string[];
-    graphqlOperations: string[];
-    jsonPaths: string[];
-  };
-  screenshotDataUrl?: string;
-  sample?: ResponseSample;
-  sampleCaptureEnabled?: boolean;
-  error?: string;
 };
 const SCENARIO_FILE_FORMAT = "faultlab-scenario";
 const SCENARIO_FILE_VERSION = 1;
@@ -84,8 +68,6 @@ const ACTION_TYPES: RuleAction["type"][] = [
   "mutate",
   "sequence",
 ];
-const VIEWS = ["Scenarios", "Data Overrides", "Network Recorder", "Error Observatory"] as const;
-type View = (typeof VIEWS)[number];
 
 type FindingFilter = "all" | DetectedIssue["type"] | "correlated";
 
@@ -155,10 +137,7 @@ function hasBroadMatcher(scenario: Scenario): boolean {
   });
 }
 
-function describeRecordedEvent(event: RecordedEvent): string {
-  if (event.type === "navigation") return `Navigated to ${event.url}`;
-  return `${event.action === "click" ? "Clicked" : "Changed"} ${event.target}`;
-}
+
 
 function issueLabel(issue: DetectedIssue): string {
   if (issue.type === "unhandledrejection") return "Promise rejection";
@@ -181,8 +160,6 @@ function escapeHtml(value: string): string {
   );
 }
 
-const send = (message: RuntimeMessage): Promise<RuntimeResponse> =>
-  chrome.runtime.sendMessage(message);
 function SequenceEditor({ bodies, onChange }: {
   bodies: string[];
   onChange: (bodies: string[]) => void;
@@ -786,155 +763,9 @@ function App() {
       {import.meta.env.DEV && (
         <div className="dev-banner">Local development mode · Chrome APIs mocked</div>
       )}
-      <header className="app-header">
-        <h1>FaultLab</h1>
-        <button
-          className={state.enabled ? "power on" : "power"}
-          type="button"
-          aria-label="Enable interception"
-          aria-pressed={state.enabled}
-          disabled={loading}
-          onClick={() =>
-            void refresh({ type: "SET_ENABLED", enabled: !state.enabled })
-          }
-        >
-          {state.enabled ? "On" : "Off"}
-        </button>
-      </header>
-      <div className="status">
-        <div role="status" className="status-message">
-          <i className={state.enabled ? "dot active" : "dot"} aria-hidden="true" />
-          <span>
-            {loading
-              ? "Loading FaultLab state"
-              : !state.enabled
-                ? "Fault injection disabled"
-                : activeScenario
-                  ? `Active · ${activeScenario.name}`
-                  : "Fault injection enabled"}
-          </span>
-        </div>
-        {state.enabled && activeScenario && (
-          <button
-            className="secondary"
-            type="button"
-            onClick={() => void refresh({ type: "DEACTIVATE_SCENARIO" })}
-          >
-            Stop scenario
-          </button>
-        )}
-      </div>
-      <nav className="views" aria-label="FaultLab tools">
-        {VIEWS.map((item) => (
-          <button
-            key={item}
-            type="button"
-            aria-current={view === item ? "page" : undefined}
-            onClick={() => setView(item)}
-          >
-            {item}
-          </button>
-        ))}
-      </nav>
+      <WorkspaceShell state={state} loading={loading} view={view} onView={setView} onAction={message=>void refresh(message)}/>
       {error && !draft && <div className="error" role="alert">{error}</div>}
-      <section className="recorder-panel" hidden={view !== "Network Recorder"}>
-        <div className="section-heading">
-          <h2>Network Recorder</h2>
-          <span
-            className={state.recorder.active ? "recording-dot" : "field-hint"}
-          >
-            {state.recorder.active
-              ? "Recording"
-              : `${state.recorder.requests.length} observed`}
-          </span>
-        </div>
-        <div className="recorder-actions">
-          {state.recorder.active ? (
-            <button
-              className="primary"
-              type="button"
-              onClick={() => void stopRecording()}
-            >
-              Stop recording
-            </button>
-          ) : (
-            <button
-              className="secondary"
-              disabled={loading}
-              type="button"
-              onClick={() => void startRecording()}
-            >
-              Start recording
-            </button>
-          )}
-          <button
-            className="secondary"
-            disabled={loading || state.recorder.requests.length === 0}
-            type="button"
-            onClick={() => void clearRecording()}
-          >
-            Clear
-          </button>
-        </div>
-        {view === "Network Recorder" && state.recorder.active && <ResponseSamplesPanel requests={state.recorder.requests} send={send}/>}
-        {state.recorder.requests.length === 0 && (
-          <p className="empty-state">Start recording and exercise your app to collect requests from the selected tab.</p>
-        )}
-        {state.recorder.requests.length > 0 && (
-          <>
-            <div className="recorded-list">
-              {state.recorder.requests
-                .slice(-25)
-                .map((request: RecordedRequest) => (
-                  <label className="recorded-request" key={request.id}>
-                    <input
-                      type="checkbox"
-                      checked={selectedRecordings.has(request.id)}
-                      onChange={() => toggleRecordingSelection(request.id)}
-                    />
-                    <span>
-                      <b>
-                        {request.method} {request.url}
-                      </b>
-                      <em>
-                        {[request.resourceType, request.graphqlOperationName, request.status, request.durationMs === undefined ? undefined : `${request.durationMs} ms`]
-                          .filter(Boolean)
-                          .join(" · ") || "request"}
-                      </em>
-                    </span>
-                  </label>
-                ))}
-            </div>
-            <button
-              className="secondary create-recorded"
-              disabled={loading || selectedRecordings.size === 0}
-              type="button"
-              onClick={() => void createFromRecording()}
-            >
-              Create scenario from selected
-            </button>
-            <button
-              className="secondary create-recorded"
-              disabled={loading || selectedApiRequests.length === 0}
-              type="button"
-              onClick={openOverrideFromRecording}
-            >
-              Create data override from selected API requests
-            </button>
-          </>
-        )}
-        {state.recorder.events.length > 0 && (
-          <div className="recorded-events">
-            <span className="field-hint">Journey timeline</span>
-            {state.recorder.events.slice(-20).map((event) => (
-              <div className="recorded-event" key={event.id}>
-                <time>{new Date(event.timestamp).toLocaleTimeString()}</time>
-                <span>{describeRecordedEvent(event)}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      <RecorderPanel recorder={state.recorder} visible={view==="Network Recorder"} loading={loading} selectedRecordings={selectedRecordings} hasSelectedApiRequests={selectedApiRequests.length>0} startRecording={startRecording} stopRecording={stopRecording} clearRecording={clearRecording} toggleRecordingSelection={toggleRecordingSelection} createFromRecording={createFromRecording} openOverrideFromRecording={openOverrideFromRecording}/>
       <section className="issues-panel" hidden={view !== "Error Observatory"}>
         <div className="section-heading">
           <h2>Error Observatory</h2>
