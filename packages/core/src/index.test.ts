@@ -56,6 +56,13 @@ describe("JSON mutations", () => {
     );
   });
 
+  it("rejects malformed pointer escapes and supports escaped keys", () => {
+    const body = '{"a~":1,"a/b":2,"~2":3}';
+    expect(applyJsonMutations(body, [{ op: "remove", path: "/a~" }])).toBe(body);
+    expect(applyJsonMutations(body, [{ op: "remove", path: "/~2" }])).toBe(body);
+    expect(applyJsonMutations(body, [{ op: "remove", path: "/a~0" }, { op: "remove", path: "/a~1b" }])).toBe('{"~2":3}');
+  });
+
   it("passes invalid JSON through unchanged", () => {
     const body = "not-json";
     expect(applyJsonMutations(body, [{ op: "nullify", path: "/value" }])).toBe(body);
