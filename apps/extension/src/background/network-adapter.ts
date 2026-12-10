@@ -82,6 +82,7 @@ export class ChromeNetworkAdapter {
         this.recording = false;
         this.monitoring = false;
         this.scenarioId = undefined;
+        this.applicationCounts = new Map();
         this.clearPendingTimeouts();
       }
     });
@@ -307,14 +308,14 @@ export class ChromeNetworkAdapter {
               uploadThroughput: -1,
             },
       );
-      this.applicationCounts.clear();
-      this.recording = recording;
-      this.monitoring = monitoring;
-      this.scenarioId = scenarioId;
       if (monitoring) {
         await chrome.debugger.sendCommand({ tabId }, "Runtime.enable");
         await chrome.debugger.sendCommand({ tabId }, "Network.enable");
       }
+      this.applicationCounts = new Map();
+      this.recording = recording;
+      this.monitoring = monitoring;
+      this.scenarioId = scenarioId;
       this.rules = rules;
     } catch (error) {
       await this.stopNow();
@@ -328,7 +329,7 @@ export class ChromeNetworkAdapter {
     this.recording = false;
     this.monitoring = false;
     this.scenarioId = undefined;
-    this.applicationCounts.clear();
+    this.applicationCounts = new Map();
     this.clearPendingTimeouts();
     if (this.attachedTabId == null) return;
     const tabId = this.attachedTabId;
@@ -525,6 +526,15 @@ export class ChromeNetworkAdapter {
       return;
     }
 
+    const applicationCounts = this.applicationCounts;
+    if (
+      event.request.method === "HEAD" ||
+      [204, 205, 304].includes(event.responseStatusCode ?? 0)
+    ) {
+      await continueResponse();
+      return;
+    }
+
     let responseBody: string;
     try {
       const result = (await chrome.debugger.sendCommand(
@@ -556,11 +566,16 @@ export class ChromeNetworkAdapter {
     }
 
     const mutatedBody = applyJsonMutations(responseBody, rule.action.mutations);
-    if (mutatedBody === responseBody) {
+    if (
+      mutatedBody === responseBody ||
+      applicationCounts !== this.applicationCounts ||
+      !this.hasRemainingApplications(rule)
+    ) {
       await continueResponse();
       return;
     }
 
+    this.recordApplication(rule);
     try {
       await chrome.debugger.sendCommand({ tabId }, "Fetch.fulfillRequest", {
         requestId: event.requestId,
@@ -569,9 +584,13 @@ export class ChromeNetworkAdapter {
         responseHeaders: responseHeadersForBody(event.responseHeaders),
         body: encodeBase64Utf8(mutatedBody),
       });
-      this.recordApplication(rule);
-      this.recordFaultInjection(tabId, event, rule);
+      if (applicationCounts === this.applicationCounts) {
+        this.recordFaultInjection(tabId, event, rule);
+      }
     } catch (error) {
+      if (rule.maxApplications !== undefined) {
+        applicationCounts.set(rule.id, (applicationCounts.get(rule.id) ?? 1) - 1);
+      }
       console.warn("FaultLab could not fulfill the mutated response", error);
       await continueResponse();
     }
@@ -760,7 +779,7 @@ function responseHeadersForBody(
 ): ResponseHeader[] {
   const filtered = (headers ?? []).filter(
     ({ name }) =>
-      !["content-encoding", "content-length", "transfer-encoding"].includes(
+      !["content-encoding", "content-length", "transfer-encoding", "etag", "content-md5", "digest", "content-digest"].includes(
         name.toLowerCase(),
       ),
   );

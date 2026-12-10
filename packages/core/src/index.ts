@@ -1,7 +1,7 @@
-import type { JsonMutation } from "./mutations";
+import { isJsonMutationPath, parseOverrideJson, type JsonMutation } from "./mutations";
 
 export type { JsonMutation } from "./mutations";
-export { applyJsonMutations, collectJsonPaths } from "./mutations";
+export { applyJsonMutations, collectJsonPaths, parseOverrideJson, previewJsonMutations } from "./mutations";
 
 export type RuleAction =
   | {
@@ -314,6 +314,9 @@ export function validateScenario(scenario: Scenario): string | null {
     ) {
       return "Matcher contains an unsupported resource type";
     }
+    if (!["error", "delay", "timeout", "throttle", "mutate", "offline"].includes(rule.action.type)) {
+      return "Unsupported rule action";
+    }
     const probability = rule.action.probability;
     if (!Number.isFinite(probability) || probability < 0 || probability > 1) {
       return "Probability must be between 0 and 1";
@@ -364,10 +367,23 @@ export function validateScenario(scenario: Scenario): string | null {
         return "Mutation action needs at least one mutation";
       if (
         rule.action.mutations.some(
-          (mutation) => mutation.path !== "" && !mutation.path.startsWith("/"),
+          (mutation) => !isJsonMutationPath(mutation.path),
         )
       ) {
         return "Mutation paths must use JSON Pointer syntax";
+      }
+      if (rule.action.mutations.length > 50) return "Use at most 50 mutations per rule";
+      for (const mutation of rule.action.mutations) {
+        if (!["remove", "nullify", "empty_array", "type_mismatch", "set"].includes(mutation.op)) {
+          return "Mutation contains an unsupported operation";
+        }
+        if (mutation.op === "set") {
+          try {
+            parseOverrideJson(mutation.json);
+          } catch (error) {
+            return error instanceof SyntaxError ? "Enter valid replacement JSON" : (error as Error).message;
+          }
+        }
       }
       if (
         rule.action.mutations.some(

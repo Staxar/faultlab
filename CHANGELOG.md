@@ -2,6 +2,14 @@
 
 All notable FaultLab changes are documented here.
 
+## Unreleased
+
+- Set custom JSON values, add missing object properties, edit and append array items, or replace a complete JSON response while preserving its status.
+- Preview ordered response operations against a local sample and open an override draft from selected recorded API requests.
+- Enforce response application limits across concurrent requests and preserve the original bytes for no-op mutations.
+- Switch between dedicated scenario, override, recorder and observatory views while keeping a stop control visible.
+- Import and export local, versioned scenario JSON. Imported configurations open as editable copies.
+
 ## [0.2.1] - 2026-09-14
 
 ### Fixed
