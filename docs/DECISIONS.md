@@ -17,3 +17,4 @@ Accepted direction for implementation; planned changes are not present merely be
 | ADR-011 | Exact and heuristic correlations distinguished | Timing alone does not establish cause; test negative cases. |
 | ADR-012 | Sequential milestone gate with atomic PRs | Avoid competing agents; evidence on exact head, review and merge before advancement. |
 | ADR-013 | English canonical repo docs, Polish owner reports | Existing repo convention; avoid duplicate translations drifting. |
+| ADR-014 | Reuse the locked TypeScript parser for targeted lint and strict test typecheck | No dependency expansion; small explicit rules with positive/negative fixtures. Revisit broader ESLint rules when needed. |

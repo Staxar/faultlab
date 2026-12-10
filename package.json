@@ -10,7 +10,9 @@
     "test": "vitest run",
     "validate:plan": "node scripts/validation/gate.mjs plan",
     "validate:architecture": "node scripts/validation/gate.mjs architecture",
-    "validate:iteration": "node scripts/validation/gate.mjs iteration"
+    "validate:iteration": "node scripts/validation/gate.mjs iteration",
+    "lint": "node scripts/validation/lint.mjs",
+    "typecheck:tests": "tsc -p tsconfig.tests.json"
   },
   "devDependencies": {
     "@playwright/test": "1.58.2",

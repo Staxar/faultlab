@@ -75,3 +75,6 @@ These names describe responsibilities, not existing classes. Implement increment
 - Browser runtime can fail; UI surfaces errors and unavailable data, no synthetic success. All diagnostics correlate evidence, not proof of causation.
 - Target UI modules: shell/shared controls, explorer, overrides, scenarios, diagnostics, test-lab, runtime client. Extract from main.tsx per slice, maintain existing build and tests.
 - CI/static boundary checks are guardrails, not a complete security audit. See VALIDATION and DECISIONS.
+
+### FL-001 contract boundaries
+`shared/scenario-contract.ts` validates bounded, known scenario shapes for imports, runtime and persisted scenarios; `shared/messages.ts` validates each message envelope and its payload; `background/persisted-state.ts` normalizes persisted state and projects recorder/diagnostic fields. Legacy records without builtIn are normalized by default IDs. Unknown nested scenario fields are rejected rather than persisted. Scenario rule count capped at 100; metadata arrays are bounded before normalization. Local storage remains faultlab.runtime. No additional Chrome permissions.

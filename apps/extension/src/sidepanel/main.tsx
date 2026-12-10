@@ -23,7 +23,7 @@ import type {
   RuntimeState,
   Scenario,
 } from "@faultlab/core";
-import { isScenarioPayload } from "../shared/messages";
+import { isScenarioPayload } from "../shared/scenario-contract";
 import { scenarioRecipes } from "./scenario-recipes";
 import "./styles.css";
 

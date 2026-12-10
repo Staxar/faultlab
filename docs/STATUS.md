@@ -1,8 +1,10 @@
 # FaultLab status
 
-## Delivery preparation — FL-000 (active, not accepted yet)
+## Controlled delivery
 
-Baseline: master `3eb5febc474fadc8c4557f6091bc594fdc07b659`; [CI](https://github.com/Staxar/faultlab/actions/runs/48622113393) confirmed 23 Vitest and 12 Playwright tests. The planning PR adds canonical docs, executable iteration registry and validation gate; no product functionality is changed. New gate results must be verified on PR head before acceptance. Next: FL-001 quality and contracts after FL-000 is accepted; see [progress.json](progress.json) and [VALIDATION.md](VALIDATION.md). Historical evidence follows.
+FL-000 accepted: [PR #25](https://github.com/Staxar/faultlab/pull/25), merge `b4080132a663407c906efbeb8670e35e1adda802`, [master CI](https://github.com/Staxar/faultlab/actions/runs/48643054129).
+
+FL-001 (active): extracted shared scenario contracts and persisted-state normalization; added bounded shapes, strict runtime message keys, explicit metadata projection, project lint rules and test typecheck; added unit and real Chromium acceptance cases. Results pending exact-head CI. No UI feature or permission changes. Next after acceptance: FL-002 session lifecycle. Existing imported scenario versions 1–3 remain supported; malformed records and unknown nested scenario fields are rejected, not silently trusted. Historical evidence follows.
 
 ## Data Overrides 2.0
 
