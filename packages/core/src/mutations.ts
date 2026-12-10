@@ -1,4 +1,5 @@
 export type JsonMutation =
+  | { op: "set"; path: string; json: string }
   | { op: "remove"; path: string }
   | { op: "nullify"; path: string }
   | { op: "empty_array"; path: string }
@@ -10,57 +11,102 @@ export type JsonMutation =
 
 type MutationResult = { applied: boolean; value: unknown };
 
-export function applyJsonMutations(
+const MAX_OVERRIDE_JSON_LENGTH = 16_384;
+const MAX_JSON_DEPTH = 64;
+const MAX_MUTATION_BODY_BYTES = 5 * 1024 * 1024;
+
+export function parseOverrideJson(json: string): unknown {
+  if (typeof json !== "string" || json.length > MAX_OVERRIDE_JSON_LENGTH) {
+    throw new Error("Replacement JSON must be at most 16,384 characters");
+  }
+  const value: unknown = JSON.parse(json);
+  validateJsonValue(value, 0);
+  return value;
+}
+
+function validateJsonValue(value: unknown, depth: number): void {
+  if (depth > MAX_JSON_DEPTH) throw new Error("Replacement JSON is nested too deeply");
+  if (typeof value === "number" && !Number.isFinite(value)) {
+    throw new Error("Replacement JSON numbers must be finite");
+  }
+  if (value !== null && typeof value === "object") {
+    for (const child of Object.values(value)) validateJsonValue(child, depth + 1);
+  }
+}
+
+export function isJsonMutationPath(path: string): boolean {
+  return parseJsonPointer(path) !== null;
+}
+
+export function applyJsonMutations(rawBody: string, mutations: JsonMutation[]): string {
+  return previewJsonMutations(rawBody, mutations).body;
+}
+
+export function previewJsonMutations(
   rawBody: string,
   mutations: JsonMutation[],
-): string {
-  let value: unknown;
-
+): { body: string; matches: number[] } {
+  const matches = mutations.map(() => 0);
   try {
-    value = JSON.parse(rawBody);
-  } catch {
-    return rawBody;
-  }
+    let value: unknown = JSON.parse(rawBody);
+    const original = JSON.stringify(value);
+    let replacementBytes = 0;
+    mutations.forEach((mutation, index) => {
+      const replacement = mutation.op === "remove" ? undefined : replacementValue(mutation);
+      const bytesPerReplacement = mutation.op === "set"
+        ? new TextEncoder().encode(JSON.stringify(replacement)).byteLength
+        : 0;
+      const result = applyJsonMutation(value, mutation, replacement, () => {
+        replacementBytes += bytesPerReplacement;
+        if (replacementBytes > MAX_MUTATION_BODY_BYTES) {
+          throw new Error("Replacement budget exceeded");
+        }
+        matches[index] += 1;
+      });
+      if (result.applied) value = result.value;
+    });
 
-  for (const mutation of mutations) {
-    const result = applyJsonMutation(value, mutation);
-    if (result.applied) value = result.value;
-  }
-
-  try {
-    return JSON.stringify(value);
+    const body = JSON.stringify(value);
+    if (body !== original && new TextEncoder().encode(body).byteLength <= MAX_MUTATION_BODY_BYTES) {
+      return { body, matches };
+    }
   } catch {
-    return rawBody;
+    return { body: rawBody, matches: mutations.map(() => 0) };
   }
+  return { body: rawBody, matches };
 }
 
 function applyJsonMutation(
   value: unknown,
   mutation: JsonMutation,
+  replacement: unknown,
+  onMatch: () => void,
 ): MutationResult {
   const path = parseJsonPointer(mutation.path);
   if (path == null) return { applied: false, value };
 
   if (path.length === 0) {
-    return mutation.op === "remove"
-      ? { applied: false, value }
-      : { applied: true, value: replacementValue(mutation) };
+    if (mutation.op === "remove") return { applied: false, value };
+    onMatch();
+    return { applied: true, value: replacement };
   }
 
-  return applyAtPath(value, path, mutation);
+  return applyAtPath(value, path, mutation, replacement, onMatch);
 }
 
 function applyAtPath(
   value: unknown,
   path: string[],
   mutation: JsonMutation,
+  replacement: unknown,
+  onMatch: () => void,
 ): MutationResult {
   const [key, ...rest] = path;
   if (key === "*") {
     if (Array.isArray(value)) {
       let applied = false;
       for (let index = value.length - 1; index >= 0; index -= 1) {
-        const result = applyChildMutation(value, String(index), rest, mutation);
+        const result = applyChildMutation(value, String(index), rest, mutation, replacement, onMatch);
         applied ||= result.applied;
       }
       return { applied, value };
@@ -68,7 +114,7 @@ function applyAtPath(
     if (isObject(value)) {
       let applied = false;
       for (const childKey of Object.keys(value)) {
-        const result = applyChildMutation(value, childKey, rest, mutation);
+        const result = applyChildMutation(value, childKey, rest, mutation, replacement, onMatch);
         applied ||= result.applied;
       }
       return { applied, value };
@@ -76,8 +122,17 @@ function applyAtPath(
     return { applied: false, value };
   }
 
-  if (!hasChild(value, key)) return { applied: false, value };
-  return applyChildMutation(value, key, rest, mutation);
+  if (!hasChild(value, key)) {
+    if (mutation.op !== "set" || rest.length > 0) return { applied: false, value };
+    if (isObject(value) || (Array.isArray(value) && key === "-")) {
+      onMatch();
+      if (Array.isArray(value)) value.push(structuredClone(replacement));
+      else setChild(value, key, structuredClone(replacement));
+      return { applied: true, value };
+    }
+    return { applied: false, value };
+  }
+  return applyChildMutation(value, key, rest, mutation, replacement, onMatch);
 }
 
 function applyChildMutation(
@@ -85,27 +140,31 @@ function applyChildMutation(
   key: string,
   rest: string[],
   mutation: JsonMutation,
+  replacement: unknown,
+  onMatch: () => void,
 ): MutationResult {
   if (rest.length > 0) {
     const child = getChild(parent, key);
-    const result = applyAtPath(child, rest, mutation);
+    const result = applyAtPath(child, rest, mutation, replacement, onMatch);
     if (result.applied) setChild(parent, key, result.value);
     return { applied: result.applied, value: parent };
   }
 
+  onMatch();
   if (mutation.op === "remove") {
     removeChild(parent, key);
   } else {
-    setChild(parent, key, replacementValue(mutation));
+    setChild(parent, key, structuredClone(replacement));
   }
   return { applied: true, value: parent };
 }
 
 function parseJsonPointer(path: string): string[] | null {
   if (path === "") return [];
-  if (!path.startsWith("/")) return null;
+  if (!path.startsWith("/") || path.length > 2048) return null;
 
   const tokens = path.slice(1).split("/");
+  if (tokens.length > MAX_JSON_DEPTH) return null;
   if (tokens.some((token) => /~(?:[^01]|$)/.test(token))) return null;
   return tokens.map((token) => token.replace(/~1/g, "/").replace(/~0/g, "~"));
 }
@@ -132,7 +191,12 @@ function setChild(value: unknown, key: string, child: unknown): void {
   if (Array.isArray(value)) {
     value[parseArrayIndex(key) as number] = child;
   } else {
-    (value as Record<string, unknown>)[key] = child;
+    Object.defineProperty(value, key, {
+      value: child,
+      configurable: true,
+      enumerable: true,
+      writable: true,
+    });
   }
 }
 
@@ -157,6 +221,7 @@ function parseArrayIndex(key: string): number | null {
 function replacementValue(
   mutation: Exclude<JsonMutation, { op: "remove" }>,
 ): unknown {
+  if (mutation.op === "set") return parseOverrideJson(mutation.json);
   if (mutation.op === "nullify") return null;
   if (mutation.op === "empty_array") return [];
   return valueForType(mutation.targetType);

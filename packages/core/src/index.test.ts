@@ -9,7 +9,7 @@ import {
   validateScenario,
   type DetectedIssue,
 } from "./index";
-import { applyJsonMutations, collectJsonPaths } from "./mutations";
+import { applyJsonMutations, collectJsonPaths, parseOverrideJson, previewJsonMutations } from "./mutations";
 
 describe("scenario validation and matching", () => {
   it("accepts the built-in scenarios", () => {
@@ -61,6 +61,74 @@ describe("JSON mutations", () => {
     expect(applyJsonMutations(body, [{ op: "remove", path: "/a~" }])).toBe(body);
     expect(applyJsonMutations(body, [{ op: "remove", path: "/~2" }])).toBe(body);
     expect(applyJsonMutations(body, [{ op: "remove", path: "/a~0" }, { op: "remove", path: "/a~1b" }])).toBe('{"~2":3}');
+  });
+
+  it("sets falsey values, inserts fields and runs operations in order", () => {
+    const raw = '{"user":{"name":"Jane"},"items":[1,2],"stock":3}';
+    const result = previewJsonMutations(raw, [
+      { op: "set", path: "/user/name", json: '""' },
+      { op: "set", path: "/user/active", json: "false" },
+      { op: "set", path: "/stock", json: "0" },
+      { op: "set", path: "/items/0", json: "null" },
+      { op: "set", path: "/items/-", json: '{"id":3}' },
+      { op: "remove", path: "/items/1" },
+      { op: "set", path: "/items/1/id", json: "4" },
+      { op: "set", path: "/missing/child", json: "true" },
+      { op: "set", path: "/items/99", json: "true" },
+    ]);
+    expect(JSON.parse(result.body)).toEqual({
+      user: { name: "", active: false },
+      items: [null, { id: 4 }],
+      stock: 0,
+    });
+    expect(result.matches).toEqual([1, 1, 1, 1, 1, 1, 1, 0, 0]);
+  });
+
+  it("replaces the whole response and isolates wildcard replacements", () => {
+    const result = previewJsonMutations("null", [
+      { op: "set", path: "", json: "[{},{}]" },
+      { op: "set", path: "/*/example", json: '{"id":1}' },
+      { op: "set", path: "/0/example/id", json: "2" },
+    ]);
+    expect(JSON.parse(result.body)).toEqual([{ example: { id: 2 } }, { example: { id: 1 } }]);
+    expect(result.matches).toEqual([1, 2, 1]);
+  });
+
+  it("sets special property names as own JSON fields without following prototypes", () => {
+    const body = applyJsonMutations("{}", [
+      { op: "set", path: "/constructor/prototype/faultlab", json: "true" },
+      { op: "set", path: "/__proto__", json: '{"safe":true}' },
+      { op: "set", path: "/__proto__/value", json: "1" },
+    ]);
+    expect(body).toBe('{"__proto__":{"safe":true,"value":1}}');
+    expect(Object.prototype).not.toHaveProperty("faultlab");
+    expect(Object.prototype).not.toHaveProperty("safe");
+  });
+
+  it("preserves original bytes for no-ops and invalid replacements", () => {
+    const body = '{ "value": false }';
+    expect(applyJsonMutations(body, [{ op: "set", path: "/value", json: "false" }])).toBe(body);
+    expect(applyJsonMutations(body, [{ op: "set", path: "", json: "{" }])).toBe(body);
+  });
+
+  it("rejects oversized, deeply nested and non-finite custom JSON", () => {
+    expect(() => parseOverrideJson(JSON.stringify("a".repeat(16_384)))).toThrow();
+    expect(() => parseOverrideJson("[".repeat(65) + "0" + "]".repeat(65))).toThrow();
+    expect(() => parseOverrideJson("1e400")).toThrow();
+    const scenario = structuredClone(defaultScenarios.find(({ id }) => id === "bad-data")!);
+    scenario.rules[0].action = {
+      type: "mutate",
+      probability: 1,
+      mutations: [{ op: "set", path: "/value", json: "undefined" }],
+    };
+    expect(validateScenario(scenario)).toBe("Enter valid replacement JSON");
+  });
+
+  it("bounds wildcard response expansion", () => {
+    const body = JSON.stringify(Array(400).fill(null));
+    expect(applyJsonMutations(body, [
+      { op: "set", path: "/*", json: JSON.stringify("a".repeat(16_000)) },
+    ])).toBe(body);
   });
 
   it("passes invalid JSON through unchanged", () => {

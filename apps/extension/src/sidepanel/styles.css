@@ -617,7 +617,7 @@ footer {
 }
 .mutation-row {
   display: grid;
-  grid-template-columns: 100px minmax(0, 1fr) 88px 28px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 28px;
   gap: 5px;
   align-items: center;
 }
@@ -625,7 +625,13 @@ footer {
 .mutation-row input {
   min-width: 0;
 }
+.mutation-row .replacement-json,
+.mutation-row select:nth-of-type(2) {
+  grid-column: 1 / -1;
+}
 .mutation-row .remove {
+  grid-column: 3;
+  grid-row: 1;
   width: 28px;
   height: 29px;
 }

@@ -1,0 +1,15 @@
+# FaultLab status
+
+## Data Overrides 2.0
+
+Base: `master` at `3fb2bb8`. PRs #18 and #19 are merged. GitHub reported a successful FaultLab quality run for that commit.
+
+- The scenario editor supports ordered `set` operations with JSON literals, missing properties under existing parents, nested replacement, array indexing and append, and whole-body replacement. Existing remove and preset operations remain available.
+- Preview applies the same core operations to a user-entered sample and shows the match count for each operation. The sample stays in editor memory.
+- Recorded Fetch/XHR selections can open an override draft with the endpoint, method, resource type and detected GraphQL operation prefilled. Saving requires an explicit replacement value.
+- Blank application limit means continuous application. A limit of 1 applies once. Higher limits apply up to the configured count per activation. The adapter reserves a use before fulfilling a changed response and releases it on failure.
+- Response status is preserved. Unreadable and non-JSON responses pass through. Replacement JSON, pointer depth, operation count and mutation output are bounded.
+
+See [ROADMAP.md](ROADMAP.md) for queued work.
+
+Validation at this milestone: frozen install with pnpm 10.15.0, workspace typecheck, 20 Vitest tests, Vite production build and 7 Playwright tests passed. Real Chromium verified Fetch/XHR, selective GraphQL matching, preserved HTTP status, one successful mutation across concurrent requests, reactivation and restoration. Playwright also verified recorder-to-editor authoring, validation, preview and local persistence.

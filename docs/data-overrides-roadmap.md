@@ -1,7 +1,12 @@
 # Data Overrides — proposed roadmap
 
 ## Current implementation
-Core supports remove, nullify, empty_array and representative type_mismatch values, with JSON Pointer and wildcard traversal. Arbitrary replacement values and insertion of absent properties are missing. Keep transformations in core and transport in the adapter. Preserve persisted scenarios.
+Core supports ordered custom JSON values, insertion under existing parents, removal,
+indexed and wildcard traversal, append with `/-`, and whole-body replacement with an empty
+pointer. The editor supports a transient preview and can prefill an override from recorded
+Fetch/XHR requests. Named GraphQL operations in JSON POST requests can be matched through the
+existing rule matcher. See [STATUS.md](STATUS.md) for validation and [ROADMAP.md](ROADMAP.md)
+for follow-up work.
 
 ## P1 — precise data overrides
 - Set any valid JSON value; add absent properties explicitly; distinguish missing, null, empty string, zero and false.

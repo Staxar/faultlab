@@ -1,8 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  createScenarioFromRecordedRequests,
   formatObservatoryMarkdown,
   groupDetectedIssues,
+  parseOverrideJson,
+  previewJsonMutations,
+  validateScenario,
   redactReportText,
 } from "@faultlab/core";
 import type {
@@ -50,6 +54,7 @@ const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 const RESOURCE_TYPES = ["fetch", "xhr", "document", "script", "image"];
 const STATUS_CODES = [401, 403, 404, 408, 429, 500, 502, 503, 504] as const;
 const MUTATION_TYPES: JsonMutation["op"][] = [
+  "set",
   "remove",
   "nullify",
   "empty_array",
@@ -158,6 +163,62 @@ function escapeHtml(value: string): string {
 
 const send = (message: RuntimeMessage): Promise<RuntimeResponse> =>
   chrome.runtime.sendMessage(message);
+function MutationPreview({ mutations }: { mutations: JsonMutation[] }) {
+  const [sample, setSample] = useState("");
+  const [result, setResult] = useState<ReturnType<typeof previewJsonMutations> | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => setResult(null), [mutations, sample]);
+
+  return (
+    <details className="mutation-preview">
+      <summary>Preview before and after</summary>
+      <label>
+        Sample response (before)
+        <textarea
+          value={sample}
+          rows={4}
+          maxLength={16384}
+          spellCheck={false}
+          onChange={(event) => setSample(event.target.value)}
+        />
+      </label>
+      <button
+        type="button"
+        className="secondary"
+        onClick={() => {
+          try {
+            parseOverrideJson(sample);
+            for (const mutation of mutations) {
+              if (mutation.op === "set") parseOverrideJson(mutation.json);
+            }
+            setError("");
+            setResult(previewJsonMutations(sample, mutations));
+          } catch {
+            setResult(null);
+            setError("Enter valid JSON within the size and depth limits for the sample and replacements.");
+          }
+        }}
+      >
+        Run preview
+      </button>
+      {error && <p role="alert">{error}</p>}
+      {result && (
+        <>
+          <p aria-live="polite">
+            {result.matches.map((count, index) =>
+              `Operation ${index + 1}: ${count === 0 ? "no matches" : `${count} matched`}`,
+            ).join(" · ")}
+          </p>
+          <label>
+            Result (after)
+            <textarea readOnly value={result.body} rows={4} />
+          </label>
+        </>
+      )}
+    </details>
+  );
+}
+
 function App() {
   const [state, setState] = useState(empty);
   const [loading, setLoading] = useState(true);
@@ -403,8 +464,33 @@ function App() {
       setSelectedRecordings(new Set());
     }
   };
-  const updateDraft = (update: (scenario: Scenario) => Scenario) =>
+  const openOverrideFromRecording = () => {
+    const requests = state.recorder.requests.filter(
+      (request) => selectedRecordings.has(request.id) &&
+        ["fetch", "xhr"].includes(request.resourceType ?? ""),
+    );
+    const scenario = createScenarioFromRecordedRequests(
+      "Recorded data override",
+      requests,
+      `custom-${crypto.randomUUID()}`,
+    );
+    setError(null);
+    setDraft({
+      ...scenario,
+      rules: scenario.rules.map((rule) => ({
+        ...rule,
+        action: {
+          type: "mutate",
+          probability: 1,
+          mutations: [{ op: "set", path: "", json: "" }],
+        },
+      })),
+    });
+  };
+  const updateDraft = (update: (scenario: Scenario) => Scenario) => {
+    setError(null);
     setDraft((current) => (current ? update(current) : current));
+  };
   const updateMatcher = (
     ruleIndex: number,
     update: (matcher: RequestMatcher) => RequestMatcher,
@@ -449,6 +535,11 @@ function App() {
   };
   const saveDraft = async () => {
     if (!draft) return;
+    const draftError = validateScenario(draft);
+    if (draftError) {
+      setError(draftError);
+      return;
+    }
     const exists = state.scenarios.some((scenario) => scenario.id === draft.id);
     const message: RuntimeMessage = exists
       ? { type: "UPDATE_SCENARIO", scenario: draft }
@@ -503,18 +594,7 @@ function App() {
             rules: scenario.rules.filter((_, index) => index !== ruleIndex),
           },
     );
-  const operationOptions = draft
-    ? [
-        ...new Set([
-          ...draft.rules.flatMap((rule) =>
-            rule.matcher.graphqlOperationName
-              ? [rule.matcher.graphqlOperationName]
-              : [],
-          ),
-          ...(discoveredData?.graphqlOperations ?? []),
-        ]),
-      ]
-    : [];
+  const operationOptions = discoveredData?.graphqlOperations ?? [];
   const urlOptions = draft
     ? [
         ...new Set([
@@ -525,18 +605,7 @@ function App() {
         ]),
       ]
     : [];
-  const jsonPathOptions = draft
-    ? [
-        ...new Set([
-          ...draft.rules.flatMap((rule) =>
-            rule.action.type === "mutate"
-              ? rule.action.mutations.map((mutation) => mutation.path)
-              : [],
-          ),
-          ...(discoveredData?.jsonPaths ?? []),
-        ]),
-      ]
-    : [];
+  const jsonPathOptions = discoveredData?.jsonPaths.filter(Boolean) ?? [];
   return (
     <main className="app">
       {import.meta.env.DEV && (
@@ -565,7 +634,7 @@ function App() {
             ? "Fault injection enabled"
             : "Fault injection disabled"}
       </div>
-      {error && <div className="error">{error}</div>}
+      {error && !draft && <div className="error" role="alert">{error}</div>}
       <section className="recorder-panel">
         <div className="section-heading">
           <small>RECORDER</small>
@@ -637,6 +706,17 @@ function App() {
               onClick={() => void createFromRecording()}
             >
               Create scenario from selected
+            </button>
+            <button
+              className="secondary create-recorded"
+              disabled={loading || !state.recorder.requests.some(
+                (request) => selectedRecordings.has(request.id) &&
+                  ["fetch", "xhr"].includes(request.resourceType ?? ""),
+              )}
+              type="button"
+              onClick={openOverrideFromRecording}
+            >
+              Create data override from selected API requests
             </button>
           </>
         )}
@@ -1065,22 +1145,23 @@ function App() {
                 </label>
                 <label>
                   GraphQL operation
-                  <select
+                  <input
                     value={rule.matcher.graphqlOperationName ?? ""}
+                    list={`graphql-operations-${ruleIndex}`}
+                    placeholder="Any operation"
+                    maxLength={100}
                     onChange={(event) =>
                       updateMatcher(ruleIndex, (matcher) => ({
                         ...matcher,
                         graphqlOperationName: event.target.value || undefined,
                       }))
                     }
-                  >
-                    <option value="">All detected operations</option>
+                  />
+                  <datalist id={`graphql-operations-${ruleIndex}`}>
                     {operationOptions.map((operation) => (
-                      <option key={operation} value={operation}>
-                        {operation}
-                      </option>
+                      <option key={operation} value={operation} />
                     ))}
-                  </select>
+                  </datalist>
                   <span className="field-hint">
                     Refresh the page after activating the scenario to discover
                     operations and JSON fields.
@@ -1336,13 +1417,17 @@ function App() {
                 )}
                 {rule.action.type === "mutate" && (
                   <div className="mutation-list">
-                    <span>JSON mutations</span>
+                    <span>Response operations</span>
+                    <datalist id={`json-paths-${ruleIndex}`}>
+                      {jsonPathOptions.map((path) => <option key={path} value={path} />)}
+                    </datalist>
                     {rule.action.mutations.map((mutation, mutationIndex) => (
                       <div
                         className="mutation-row"
                         key={`${rule.id}-${mutationIndex}`}
                       >
                         <select
+                          aria-label={`Operation ${mutationIndex + 1}`}
                           value={mutation.op}
                           onChange={(event) => {
                             const op = event.target.value as JsonMutation["op"];
@@ -1353,7 +1438,9 @@ function App() {
                                     path: mutation.path,
                                     targetType: "string",
                                   }
-                                : { op, path: mutation.path };
+                                : op === "set"
+                                  ? { op, path: mutation.path, json: "null" }
+                                  : { op, path: mutation.path };
                             updateAction(ruleIndex, (action) =>
                               action.type === "mutate"
                                 ? {
@@ -1369,11 +1456,15 @@ function App() {
                         >
                           {MUTATION_TYPES.map((type) => (
                             <option key={type} value={type}>
-                              {type}
+                              {type === "set" ? "Set JSON value" : type.replaceAll("_", " ")}
                             </option>
                           ))}
                         </select>
-                        <select
+                        <input
+                          aria-label={`JSON Pointer ${mutationIndex + 1}`}
+                          list={`json-paths-${ruleIndex}`}
+                          maxLength={2048}
+                          placeholder="Whole response"
                           value={mutation.path}
                           onChange={(event) =>
                             updateAction(ruleIndex, (action) =>
@@ -1393,14 +1484,33 @@ function App() {
                                 : action,
                             )
                           }
-                        >
-                          <option value="">Choose a JSON field</option>
-                          {jsonPathOptions.map((path) => (
-                            <option key={path} value={path}>
-                              {path}
-                            </option>
-                          ))}
-                        </select>
+                        />
+                        {mutation.op === "set" && (
+                          <label className="replacement-json">
+                            Replacement JSON
+                            <textarea
+                              rows={3}
+                              maxLength={16384}
+                              spellCheck={false}
+                              value={mutation.json}
+                              onChange={(event) => {
+                                const json = event.target.value;
+                                updateAction(ruleIndex, (action) =>
+                                  action.type === "mutate"
+                                    ? {
+                                        ...action,
+                                        mutations: action.mutations.map((item, index) =>
+                                          index === mutationIndex && item.op === "set"
+                                            ? { ...item, json }
+                                            : item,
+                                        ),
+                                      }
+                                    : action,
+                                );
+                              }}
+                            />
+                          </label>
+                        )}
                         {mutation.op === "type_mismatch" && (
                           <select
                             value={mutation.targetType}
@@ -1434,6 +1544,7 @@ function App() {
                         )}
                         <button
                           className="remove"
+                          aria-label={`Remove operation ${mutationIndex + 1}`}
                           type="button"
                           disabled={
                             rule.action.type !== "mutate" ||
@@ -1475,6 +1586,11 @@ function App() {
                     >
                       + Add mutation
                     </button>
+                    <p className="field-hint">
+                      Leave the pointer blank to replace the whole response. Use /items/0
+                      for an element, /items/- to append, or /items/* for every element.
+                    </p>
+                    <MutationPreview mutations={rule.action.mutations} />
                   </div>
                 )}
               </fieldset>
@@ -1488,6 +1604,7 @@ function App() {
                 + Add rule
               </button>
             )}
+            {error && <p className="error" role="alert">{error}</p>}
             <div className="editor-actions">
               {draft.builtIn ? (
                 <button

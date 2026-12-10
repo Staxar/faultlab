@@ -8,6 +8,14 @@ test('real extension changes HTTP status and JSON then restores original respons
     if (req.url === '/api/product') {
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ id: 42, name: 'Test product', price: 129 }));
+    } else if (req.url === '/graphql' && req.method === 'POST') {
+      req.resume();
+      req.on('end', () => {
+        res.statusCode = 201;
+        res.setHeader('Content-Type', 'application/json');
+        res.setHeader('ETag', '"original"');
+        res.end('{"data":{"stock":8}}');
+      });
     } else {
       res.setHeader('Content-Type', 'text/html');
       res.end('<html><title>FaultLab fixture</title><body>Local fixture</body></html>');
@@ -57,6 +65,72 @@ test('real extension changes HTTP status and JSON then restores original respons
       expect(JSON.parse(changed.text)).toEqual({ name: 'Test product', price: 129 });
       await deactivate();
       expect(await request()).toEqual(original);
+      const scenario = {
+        id: 'precise-data',
+        name: 'Precise data',
+        description: '',
+        builtIn: false,
+        rules: [{
+          id: 'graphql-override',
+          name: 'Override product data',
+          enabled: true,
+          maxApplications: 1,
+          matcher: {
+            urlIncludes: '/graphql',
+            methods: ['POST'],
+            resourceTypes: ['fetch', 'xhr'],
+            graphqlOperationName: 'Product',
+          },
+          action: {
+            type: 'mutate',
+            probability: 1,
+            mutations: [
+              { op: 'set', path: '', json: '{"data":{"stock":0}}' },
+              { op: 'set', path: '/data/available', json: 'false' },
+            ],
+          },
+        }],
+      };
+      const save = await panel.evaluate(value => chrome.runtime.sendMessage({
+        type: 'CREATE_SCENARIO', scenario: value,
+      }), scenario);
+      expect(save.ok, save.error).toBe(true);
+      const graphql = (operation: string, viaXhr = false) => target.evaluate(async ({ operation, viaXhr }) => {
+        const body = JSON.stringify({ operationName: operation, query: `query ${operation} { stock }` });
+        if (viaXhr) {
+          return new Promise<{ status: number; body: unknown; etag: string | null }>((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', '/graphql');
+            xhr.responseType = 'json';
+            xhr.setRequestHeader('Content-Type', 'application/json');
+            xhr.onload = () => resolve({
+              status: xhr.status,
+              body: xhr.response,
+              etag: xhr.getResponseHeader('etag'),
+            });
+            xhr.onerror = reject;
+            xhr.send(body);
+          });
+        }
+        const response = await fetch('/graphql', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
+        });
+        return { status: response.status, body: await response.json(), etag: response.headers.get('etag') };
+      }, { operation, viaXhr });
+      const unchanged = { status: 201, body: { data: { stock: 8 } }, etag: '"original"' };
+      const overridden = { status: 201, body: { data: { stock: 0, available: false } }, etag: null };
+      await activate(scenario.id);
+      expect(await graphql('Other')).toEqual(unchanged);
+      const parallel = await Promise.all([graphql('Product'), graphql('Product', true), graphql('Product')]);
+      expect(parallel.filter(response => response.etag === null)).toEqual([overridden]);
+      expect(parallel.filter(response => response.etag !== null)).toEqual([unchanged, unchanged]);
+      await deactivate();
+      expect(await graphql('Product', true)).toEqual(unchanged);
+      await activate(scenario.id);
+      expect(await graphql('Product', true)).toEqual(overridden);
+      expect(await graphql('Product')).toEqual(unchanged);
+      await deactivate();
+      expect(await graphql('Product')).toEqual(unchanged);
     } finally { await context.close(); }
   } finally { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
 });
