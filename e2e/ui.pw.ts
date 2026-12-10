@@ -136,3 +136,38 @@ for (const version of [1, 2]) {
     await expect(page.getByLabel('Operation 1', { exact: true })).toHaveValue('remove');
   });
 }
+
+test('edits and shares an ordered response sequence in the narrow panel', async ({ page }, info) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.getByRole('button', { name: 'Data Overrides' }).click();
+  await page.getByRole('button', { name: '+ New override' }).click();
+  await page.getByLabel('Scenario name').fill('Stock progression');
+  await page.getByLabel('Rule action').selectOption('sequence');
+  await page.getByLabel('Request endpoint').fill('/api/stock');
+  await page.getByLabel('Response 1 JSON').fill('{"stock":0}');
+  await page.getByLabel('Response 2 JSON').fill('{');
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('Response 2 · Enter valid replacement JSON');
+  await page.getByLabel('Response 2 JSON').fill('{"stock":12}');
+  await page.getByRole('button', { name: 'Add response' }).click();
+  await page.getByLabel('Response 3 JSON').fill('{"stock":5}');
+  await page.getByRole('button', { name: 'Move response 3 up' }).click();
+  await expect(page.getByLabel('Response 2 JSON')).toHaveValue('{"stock":5}');
+  await page.getByRole('button', { name: 'Remove response 3' }).click();
+  await expect(page.getByLabel('Response 3 JSON')).toHaveCount(0);
+  await page.getByLabel('Response 2 JSON').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath('response-sequence.png') });
+
+  page.once('dialog', dialog => dialog.accept());
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export JSON' }).click();
+  const file = await (await downloadPromise).path();
+  expect(JSON.parse(await readFile(file, 'utf8')).version).toBe(3);
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.locator('input[aria-label="Scenario JSON file"]').setInputFiles(file);
+  await expect(page.getByLabel('Response 2 JSON')).toHaveValue('{"stock":5}');
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await page.getByRole('button', { name: 'Configure Stock progression' }).click();
+  await expect(page.getByLabel('Response 1 JSON')).toHaveValue('{"stock":0}');
+  await expect(page.getByLabel('Response 2 JSON')).toHaveValue('{"stock":5}');
+});

@@ -4,6 +4,8 @@ import {
   defaultScenarios,
   formatObservatoryMarkdown,
   groupDetectedIssues,
+  getSequenceReplacement,
+  MAX_SEQUENCE_BODIES,
   matchesRule,
   redactReportText,
   validateScenario,
@@ -67,6 +69,32 @@ describe("scenario validation and matching", () => {
       rule.matcher.urlEndpoint = invalid;
       expect(validateScenario(scenario)).toBe("Enter an exact HTTP or HTTPS endpoint without a query or fragment");
     }
+  });
+});
+
+describe("response sequences", () => {
+  it("uses configured JSON bodies in order and passes through after exhaustion or for non-JSON", () => {
+    const action = { type: "sequence", bodies: ["false", '[{"ready":true}]'], probability: 1 } as const;
+    const sequence = { ...action, bodies: [...action.bodies] };
+    expect(getSequenceReplacement(sequence, 0, '{"status":"pending"}')).toBe("false");
+    expect(getSequenceReplacement(sequence, 1, "null")).toBe('[{"ready":true}]');
+    expect(getSequenceReplacement(sequence, 2, "{}")).toBeUndefined();
+    expect(getSequenceReplacement(sequence, 0, "<html>")).toBeUndefined();
+  });
+
+  it("rejects invalid counts, malformed bodies, and bodies above the JSON size limit", () => {
+    const scenario = structuredClone(defaultScenarios[0]);
+    const action = { type: "sequence" as const, probability: 1, bodies: ["null", "false"] };
+    scenario.rules[0].action = action;
+    expect(validateScenario(scenario)).toBeNull();
+    action.bodies = ["null", "{"];
+    expect(validateScenario(scenario)).toBe("Response 2 · Enter valid replacement JSON");
+    action.bodies = ["null", JSON.stringify("a".repeat(16_384))];
+    expect(validateScenario(scenario)).toContain("Response 2");
+    action.bodies = ["null"];
+    expect(validateScenario(scenario)).toContain("2 to 20");
+    action.bodies = Array(MAX_SEQUENCE_BODIES + 1).fill("null");
+    expect(validateScenario(scenario)).toContain("2 to 20");
   });
 });
 

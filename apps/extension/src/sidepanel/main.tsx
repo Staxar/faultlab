@@ -4,6 +4,8 @@ import {
   createScenarioFromRecordedRequests,
   formatObservatoryMarkdown,
   groupDetectedIssues,
+  isResponseAction,
+  MAX_SEQUENCE_BODIES,
   normalizeHttpEndpoint,
   parseOverrideJson,
   previewJsonMutations,
@@ -55,6 +57,7 @@ type RuntimeResponse = {
 const SCENARIO_FILE_FORMAT = "faultlab-scenario";
 const SCENARIO_FILE_VERSION = 1;
 const SCENARIO_FILE_ENDPOINT_VERSION = 2;
+const SCENARIO_FILE_SEQUENCE_VERSION = 3;
 const MAX_SCENARIO_FILE_BYTES = 512 * 1024;
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 const RESOURCE_TYPES = ["fetch", "xhr", "document", "script", "image"];
@@ -74,6 +77,7 @@ const ACTION_TYPES: RuleAction["type"][] = [
   "throttle",
   "offline",
   "mutate",
+  "sequence",
 ];
 const VIEWS = ["Scenarios", "Data Overrides", "Network Recorder", "Error Observatory"] as const;
 type View = (typeof VIEWS)[number];
@@ -93,6 +97,7 @@ function createAction(type: RuleAction["type"]): RuleAction {
       probability: 1,
     };
   }
+  if (type === "sequence") return { type, bodies: ["{}", "{}"], probability: 1 };
   if (type === "mutate") {
     return {
       type,
@@ -173,6 +178,56 @@ function escapeHtml(value: string): string {
 
 const send = (message: RuntimeMessage): Promise<RuntimeResponse> =>
   chrome.runtime.sendMessage(message);
+function SequenceEditor({ bodies, onChange }: {
+  bodies: string[];
+  onChange: (bodies: string[]) => void;
+}) {
+  const move = (from: number, to: number) => {
+    const reordered = [...bodies];
+    [reordered[from], reordered[to]] = [reordered[to], reordered[from]];
+    onChange(reordered);
+  };
+
+  return (
+    <div className="mutation-list">
+      <span>Response sequence</span>
+      <p className="field-hint">
+        Matching JSON responses use these bodies in order, preserving HTTP status.
+        After the last body, requests get the original response. Reactivating starts from response 1.
+      </p>
+      {bodies.map((body, index) => (
+        <div className="sequence-step" key={index}>
+          <label>
+            Response {index + 1} JSON
+            <textarea
+              rows={3}
+              maxLength={16384}
+              spellCheck={false}
+              value={body}
+              onChange={(event) => onChange(bodies.map((value, position) =>
+                position === index ? event.target.value : value,
+              ))}
+            />
+          </label>
+          <div className="sequence-actions">
+            <button type="button" className="secondary" disabled={index === 0}
+              aria-label={`Move response ${index + 1} up`}
+              onClick={() => move(index, index - 1)}>Move up</button>
+            <button type="button" className="secondary" disabled={index === bodies.length - 1}
+              aria-label={`Move response ${index + 1} down`}
+              onClick={() => move(index, index + 1)}>Move down</button>
+            <button type="button" className="secondary" disabled={bodies.length <= 2}
+              aria-label={`Remove response ${index + 1}`}
+              onClick={() => onChange(bodies.filter((_, position) => position !== index))}>Remove</button>
+          </div>
+        </div>
+      ))}
+      <button type="button" className="secondary" disabled={bodies.length >= MAX_SEQUENCE_BODIES}
+        onClick={() => onChange([...bodies, "{}"])}>Add response</button>
+    </div>
+  );
+}
+
 function MutationPreview({ mutations }: { mutations: JsonMutation[] }) {
   const [sample, setSample] = useState("");
   const [result, setResult] = useState<ReturnType<typeof previewJsonMutations> | null>(null);
@@ -609,7 +664,8 @@ function App() {
       if (
         payload?.format !== SCENARIO_FILE_FORMAT ||
         (payload.version !== SCENARIO_FILE_VERSION &&
-          payload.version !== SCENARIO_FILE_ENDPOINT_VERSION)
+          payload.version !== SCENARIO_FILE_ENDPOINT_VERSION &&
+          payload.version !== SCENARIO_FILE_SEQUENCE_VERSION)
       ) {
         throw new Error("Choose a supported FaultLab scenario file");
       }
@@ -637,9 +693,13 @@ function App() {
       setError(draftError);
       return;
     }
-    const version = draft.rules.some(({ matcher }) => matcher.urlEndpoint !== undefined)
-      ? SCENARIO_FILE_ENDPOINT_VERSION
-      : SCENARIO_FILE_VERSION;
+    let version = SCENARIO_FILE_VERSION;
+    if (draft.rules.some(({ matcher }) => matcher.urlEndpoint !== undefined)) {
+      version = SCENARIO_FILE_ENDPOINT_VERSION;
+    }
+    if (draft.rules.some(({ action }) => action.type === "sequence")) {
+      version = SCENARIO_FILE_SEQUENCE_VERSION;
+    }
     const blob = new Blob([JSON.stringify({
       format: SCENARIO_FILE_FORMAT,
       version,
@@ -666,7 +726,7 @@ function App() {
       ? { type: "UPDATE_SCENARIO", scenario: draft }
       : { type: "CREATE_SCENARIO", scenario: draft };
     if (await refresh(message)) {
-      const hasOverrides = draft.rules.some(({ action }) => action.type === "mutate");
+      const hasOverrides = draft.rules.some(({ action }) => isResponseAction(action));
       setView(hasOverrides ? "Data Overrides" : "Scenarios");
       setDraft(null);
     }
@@ -724,7 +784,7 @@ function App() {
   const showingOverrides = view === "Data Overrides";
   const scenarioView = view === "Scenarios" || showingOverrides;
   const visibleScenarios = state.scenarios.filter(({ rules }) =>
-    rules.some(({ action }) => action.type === "mutate") === showingOverrides,
+    rules.some(({ action }) => isResponseAction(action)) === showingOverrides,
   );
   return (
     <main className="app">
@@ -1267,7 +1327,7 @@ function App() {
                   >
                     {ACTION_TYPES.map((type) => (
                       <option key={type} value={type}>
-                        {type}
+                        {type === "sequence" ? "Response sequence" : type}
                       </option>
                     ))}
                   </select>
@@ -1585,6 +1645,14 @@ function App() {
                       />
                     </label>
                   </div>
+                )}
+                {rule.action.type === "sequence" && (
+                  <SequenceEditor
+                    bodies={rule.action.bodies}
+                    onChange={(bodies) => updateAction(ruleIndex, (action) =>
+                      action.type === "sequence" ? { ...action, bodies } : action,
+                    )}
+                  />
                 )}
                 {rule.action.type === "mutate" && (
                   <div className="mutation-list">
