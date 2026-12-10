@@ -19,6 +19,7 @@ async function fixture(run:(panel:Page,target:Page,worker:Worker,origin:string,c
       if(name==="text")res.end("upstream text");
       else if(name==="large")res.end(JSON.stringify({data:"x".repeat(300*1024)}));
       else if(name==="invalid")res.end("{");
+      else if(name==="tree")res.end(JSON.stringify({"a/b":{"~key":[{stock:4},{stock:9}]},"*":1,html:"<img src=x onerror=alert(1)>"}));
       else res.end(JSON.stringify({name,private:secret}));
     }else{res.setHeader("Content-Type","text/html");res.end("<html><title>Sample fixture</title></html>");}
   });
@@ -182,5 +183,51 @@ test("[FL-006-02] selects independent real GraphQL operation instances at one en
     expect(JSON.stringify(await worker.evaluate(async()=>await chrome.storage.local.get(null)))).not.toContain('{"data":{"operation"');
     await ok(panel,{type:"STOP_RECORDING"});
     await expect(panel.getByLabel("Captured JSON response")).toHaveCount(0);
+  });
+});
+
+async function openTree(panel:Page,target:Page,origin:string){
+  await ok(panel,{type:"START_RECORDING"});await ok(panel,{type:"SET_SAMPLE_CAPTURE",enabled:true});
+  await fetchBody(target,"tree");const id=await requestId(panel,origin,"tree");
+  await expect.poll(()=>sample(panel,id)).toMatchObject({state:"available"});
+  await expect(panel.getByRole("button",{name:"Stop recording",exact:true})).toBeVisible();
+  await inspect(panel,id);return panel.getByRole("tree",{name:"JSON response tree"});
+}
+test("[FL-007-02] searches real JSON, selects escaped paths and array wildcards",async({},info)=>{
+  await fixture(async(panel,target,_worker,origin)=>{
+    const tree=await openTree(panel,target,origin);
+    const search=panel.getByRole("searchbox",{name:"Search JSON"});
+    await search.fill("stock");
+    await expect(tree.getByRole("treeitem").filter({hasText:"stock"})).toHaveCount(2);
+    await tree.getByRole("treeitem").filter({hasText:"stock"}).first().click();
+    const pointer=panel.getByLabel("Selected JSON Pointer");
+    await expect(pointer).toHaveText("/a~1b/~0key/0/stock");
+    await panel.getByLabel("All matching array items").check();
+    await expect(pointer).toHaveText("/a~1b/~0key/*/stock");
+    await panel.setViewportSize({width:320,height:900});
+    await expect.poll(()=>panel.evaluate(()=>document.documentElement.scrollWidth)).toBe(320);
+    await panel.screenshot({path:info.outputPath("json-tree-320.png"),fullPage:true});
+    await panel.setViewportSize({width:960,height:900});
+    await panel.screenshot({path:info.outputPath("json-tree-960.png"),fullPage:true});
+    await search.fill("");await tree.getByRole("treeitem").filter({hasText:"html"}).click();
+    await expect(tree).toContainText("<img src=x onerror=alert(1)>");
+    await expect(tree.locator("img")).toHaveCount(0);
+    await tree.getByRole("treeitem").filter({hasText:"*"}).click();
+    await expect(panel.getByRole("button",{name:"Copy path"})).toBeDisabled();
+    await ok(panel,{type:"STOP_RECORDING"});await expect(tree).toHaveCount(0);
+  });
+});
+test("[FL-007-03] keyboard navigates and expands real response tree",async()=>{
+  await fixture(async(panel,target,_worker,origin)=>{
+    const tree=await openTree(panel,target,origin);
+    const root=tree.getByRole("treeitem").first();await root.focus();
+    await root.press("ArrowDown");
+    const first=tree.getByRole("treeitem").filter({hasText:"a/b"});
+    await expect(first).toBeFocused();
+    await first.press("ArrowRight");await expect(first).toHaveAttribute("aria-expanded","true");
+    await first.press("ArrowRight");await expect(tree.getByRole("treeitem").filter({hasText:"~key"})).toBeFocused();
+    await panel.keyboard.press("ArrowLeft");await expect(first).toBeFocused();
+    await panel.keyboard.press("Home");await expect(root).toBeFocused();
+    await expect(panel.getByLabel("Selected JSON Pointer")).toHaveText("(root)");
   });
 });

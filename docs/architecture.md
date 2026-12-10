@@ -95,3 +95,6 @@ The side panel extracts a typed runtime client, a pure workspace state model, sh
 
 ### FL-006 API Explorer
 Explorer is the default view. Pure explorer-model groups metadata by normalized endpoint, method and named GraphQL operation; individual request IDs remain distinct. Search and filters apply only to the existing bounded metadata. Selecting an instance reads its existing opt-in transient sample using the request ID; no additional data collection or persistence. Metadata selection remains separate from multi-select scenario authoring; a selected request may remain visible in details while filtered from the list. Clearing history removes details. No extra permissions/dependencies.
+
+### FL-007 JSON inspection
+The selected transient sample is parsed locally and rendered as text in a bounded tree (4,000 nodes). Core derives pointers from own properties and rejects ambiguous literal wildcard and unsafe traversal keys. Array wildcard is an explicit choice; existing mutation grammar is unchanged. Raw JSON remains available in a collapsed disclosure. No persistence or extra permissions.
