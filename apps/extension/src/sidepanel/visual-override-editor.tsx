@@ -4,7 +4,7 @@ import {visualDraft,type VisualOperation,type InputType} from "./visual-override
 
 export function VisualOverrideEditor({request,body,tokens,wildcard,value,onDraft}:{request:RecordedRequest;body:string;tokens:string[];wildcard:boolean;value:unknown;onDraft:(scenario:Scenario)=>void}){
   const [operation,setOperation]=useState<VisualOperation>("replace");
-  const [inputType,setInputType]=useState<InputType>(typeof value==="string"||typeof value==="number"||typeof value==="boolean"?typeof value:"json");
+  const [inputType,setInputType]=useState<InputType>(typeof value==="string"?"string":typeof value==="number"?"number":typeof value==="boolean"?"boolean":"json");
   const [input,setInput]=useState("");
   const [field,setField]=useState("");
   const [error,setError]=useState("");

@@ -234,8 +234,10 @@ test("[FL-007-03] keyboard navigates and expands real response tree",async()=>{
 
 const visualFetch=(target:Page,operationName:string)=>target.evaluate(async operationName=>{const r=await fetch("/graphql",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({operationName,query:"query "+operationName+" { data }"})});return {status:r.status,body:await r.json()};},operationName);
 async function authorVisual(panel:Page,target:Page,origin:string){
+  await target.bringToFront();
   await panel.getByRole("button",{name:"Start recording",exact:true}).click();
   await panel.getByRole("button",{name:"Enable response capture",exact:true}).click();
+  await expect(panel.getByRole("button",{name:"Disable response capture",exact:true})).toBeVisible();
   const original=await visualFetch(target,"VisualProducts");
   expect(original.body.data.items[0].stock).toBe(4);
   const find=async()=>((await ok(panel,{type:"GET_STATE"})).state.recorder.requests as RecordedRequest[]).find(r=>r.url===origin+"/graphql"&&r.graphqlOperationName==="VisualProducts"&&r.durationMs!==undefined)?.id;
@@ -248,7 +250,7 @@ async function authorVisual(panel:Page,target:Page,origin:string){
   await expect(panel.getByLabel("Modified response")).toContainText('"stock":0');
   await panel.getByRole("button",{name:"Review and save override"}).click();
   const dialog=panel.getByRole("dialog");await expect(dialog).toBeVisible();
-  await dialog.getByRole("button",{name:"Save",exact:true}).click();
+  await dialog.getByRole("button",{name:"Save changes",exact:true}).click();
   await expect(dialog).toHaveCount(0);
   await target.bringToFront();
   await panel.getByRole("button",{name:/^Visual data override/}).click();
