@@ -255,6 +255,10 @@ async function authorVisual(panel:Page,target:Page,origin:string){
   await target.bringToFront();
   await panel.getByRole("button",{name:/^Visual data override/}).click();
   await expect(panel.getByRole("button",{name:"Stop scenario",exact:true})).toBeVisible();
+  const state=(await ok(panel,{type:"GET_STATE"})).state;
+  const scenario=state.scenarios.find((s:{id:string})=>s.id===state.activeScenarioId);
+  expect(scenario.rules[0].matcher).toEqual({urlEndpoint:origin+"/graphql",methods:["POST"],resourceTypes:["fetch"],graphqlOperationName:"VisualProducts"});
+  expect(scenario.rules[0].action.mutations).toEqual([{op:"set",path:"/data/items/0/stock",json:"0"}]);
   return original;
 }
 test("[FL-008-02] authors a real GraphQL override from selected tree field without manual matcher or sample",async({},info)=>{

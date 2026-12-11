@@ -18,7 +18,7 @@ FL-006 accepted: [PR #31](https://github.com/Staxar/faultlab/pull/31), merge `96
 
 FL-007 accepted: [PR #32](https://github.com/Staxar/faultlab/pull/32), merge `2374889c31dc71a0c8878ea5d1a3304e8166d70d`, [master CI](https://github.com/Staxar/faultlab/actions/runs/48733139810). 31 Vitest, 25 Playwright, 7 validator tests.
 
-FL-008 active: contextual typed visual overrides, exact matcher from selected request, actual transient before/after, explicit review using existing advanced editor. Only authored replacement and matcher enter scenario state. Three acceptance tests added; exact-head CI and review pending.
+FL-008 active: contextual typed visual overrides, exact matcher from selected request, actual transient before/after, explicit review using existing advanced editor. Only authored replacement and matcher enter scenario state. CI 48760086827 passed 32 Vitest and 7 validator tests but failed FL-008-02/03: real response stayed unchanged after activation. Trace confirms UI preview and activation. Added bounded Network/Fetch metadata correlation (same endpoint/method, request ID) and exact saved matcher assertions; revalidation pending.
 
 ## Data Overrides 2.0
 
