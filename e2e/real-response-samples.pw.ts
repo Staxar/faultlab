@@ -11,7 +11,7 @@ async function fixture(run:(panel:Page,target:Page,worker:Worker,origin:string,c
     if(req.url==="/graphql"){
       let body="";req.on("data",chunk=>body+=String(chunk));req.on("end",()=>{
         const op=JSON.parse(body).operationName as string;calls.push(op);res.statusCode=op==="Two"?201:200;
-        res.setHeader("Content-Type","application/json");res.end(JSON.stringify({data:{operation:op}}));
+        res.setHeader("Content-Type","application/json");res.end(JSON.stringify({data:op==="VisualProducts"||op==="VisualOther"?{operation:op,items:[{stock:4}],private:secret}:{operation:op}}));
       });
     }else if(req.url?.startsWith("/api/")){
       const name=req.url.slice(5);calls.push(name);
@@ -229,5 +229,51 @@ test("[FL-007-03] keyboard navigates and expands real response tree",async()=>{
     await panel.keyboard.press("ArrowLeft");await expect(first).toBeFocused();
     await panel.keyboard.press("Home");await expect(root).toBeFocused();
     await expect(panel.getByLabel("Selected JSON Pointer")).toHaveText("(root)");
+  });
+});
+
+const visualFetch=(target:Page,operationName:string)=>target.evaluate(async operationName=>{const r=await fetch("/graphql",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({operationName,query:"query "+operationName+" { data }"})});return {status:r.status,body:await r.json()};},operationName);
+async function authorVisual(panel:Page,target:Page,origin:string){
+  await panel.getByRole("button",{name:"Start recording",exact:true}).click();
+  await panel.getByRole("button",{name:"Enable response capture",exact:true}).click();
+  const original=await visualFetch(target,"VisualProducts");
+  expect(original.body.data.items[0].stock).toBe(4);
+  const find=async()=>((await ok(panel,{type:"GET_STATE"})).state.recorder.requests as RecordedRequest[]).find(r=>r.url===origin+"/graphql"&&r.graphqlOperationName==="VisualProducts"&&r.durationMs!==undefined)?.id;
+  await expect.poll(find).toBeTruthy();const id=(await find())!;
+  await inspect(panel,id);await panel.getByRole("searchbox",{name:"Search JSON"}).fill("stock");
+  await panel.getByRole("treeitem").filter({hasText:"stock"}).click();
+  await panel.getByRole("button",{name:"Modify selected field"}).click();
+  await panel.getByLabel("Replacement value",{exact:true}).fill("0");
+  await panel.getByRole("button",{name:"Preview change"}).click();
+  await expect(panel.getByLabel("Modified response")).toContainText('"stock":0');
+  await panel.getByRole("button",{name:"Review and save override"}).click();
+  const dialog=panel.getByRole("dialog");await expect(dialog).toBeVisible();
+  await dialog.getByRole("button",{name:"Save",exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  await target.bringToFront();
+  await panel.getByRole("button",{name:/^Visual data override/}).click();
+  await expect(panel.getByRole("button",{name:"Stop scenario",exact:true})).toBeVisible();
+  return original;
+}
+test("[FL-008-02] authors a real GraphQL override from selected tree field without manual matcher or sample",async({},info)=>{
+  await fixture(async(panel,target,_worker,origin)=>{
+    const original=await authorVisual(panel,target,origin);
+    const changed=await visualFetch(target,"VisualProducts");
+    expect(changed).toEqual({status:original.status,body:{data:{...original.body.data,items:[{stock:0}]}}});
+    await panel.screenshot({path:info.outputPath("visual-override-active.png"),fullPage:true});
+  });
+});
+test("[FL-008-03] visual rule preserves unrelated traffic and restoration without persisting captured body",async()=>{
+  await fixture(async(panel,target,worker,origin)=>{
+    const original=await authorVisual(panel,target,origin);
+    expect((await visualFetch(target,"VisualProducts")).body.data.items[0].stock).toBe(0);
+    expect((await visualFetch(target,"VisualOther")).body.data.items[0].stock).toBe(4);
+    const stored=await worker.evaluate(async()=>await chrome.storage.local.get("faultlab.runtime"));
+    expect(JSON.stringify(stored)).not.toContain(secret);
+    const state=(await ok(panel,{type:"GET_STATE"})).state;
+    const scenario=state.scenarios.find((s:{id:string})=>s.id===state.activeScenarioId);
+    expect(scenario.rules[0].action.mutations).toEqual([{op:"set",path:"/data/items/0/stock",json:"0"}]);
+    await panel.getByRole("button",{name:"Stop scenario",exact:true}).click();
+    expect(await visualFetch(target,"VisualProducts")).toEqual(original);
   });
 });

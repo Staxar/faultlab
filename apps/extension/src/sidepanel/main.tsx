@@ -765,7 +765,7 @@ function App() {
       )}
       <WorkspaceShell state={state} loading={loading} view={view} onView={setView} onAction={message=>void refresh(message)}/>
       {error && !draft && <div className="error" role="alert">{error}</div>}
-      <RecorderPanel recorder={state.recorder} visible={view==="Network Recorder"} loading={loading} selectedRecordings={selectedRecordings} hasSelectedApiRequests={selectedApiRequests.length>0} startRecording={startRecording} stopRecording={stopRecording} clearRecording={clearRecording} toggleRecordingSelection={toggleRecordingSelection} createFromRecording={createFromRecording} openOverrideFromRecording={openOverrideFromRecording}/>
+      <RecorderPanel recorder={state.recorder} visible={view==="Network Recorder"} loading={loading} selectedRecordings={selectedRecordings} hasSelectedApiRequests={selectedApiRequests.length>0} startRecording={startRecording} stopRecording={stopRecording} clearRecording={clearRecording} toggleRecordingSelection={toggleRecordingSelection} createFromRecording={createFromRecording} openOverrideFromRecording={openOverrideFromRecording} onVisualDraft={scenario=>{setError(null);setDraft(scenario);}}/>
       <section className="issues-panel" hidden={view !== "Error Observatory"}>
         <div className="section-heading">
           <h2>Error Observatory</h2>

@@ -16,7 +16,9 @@ FL-005 accepted: [PR #30](https://github.com/Staxar/faultlab/pull/30), merge `e6
 
 FL-006 accepted: [PR #31](https://github.com/Staxar/faultlab/pull/31), merge `96cae2fb30535c8b4b97d38d5691088554c6e655`, [master CI](https://github.com/Staxar/faultlab/actions/runs/48662960873). 30 Vitest, 23 Playwright, 7 validator tests.
 
-FL-007 active: typed expandable JSON tree, search, keyboard navigation, own-property escaped pointer selection, explicit array wildcard and copy, raw JSON fallback. Real Chromium acceptance tests added; exact-head CI and screenshots pending. Visual editing remains FL-008.
+FL-007 accepted: [PR #32](https://github.com/Staxar/faultlab/pull/32), merge `2374889c31dc71a0c8878ea5d1a3304e8166d70d`, [master CI](https://github.com/Staxar/faultlab/actions/runs/48733139810). 31 Vitest, 25 Playwright, 7 validator tests.
+
+FL-008 active: contextual typed visual overrides, exact matcher from selected request, actual transient before/after, explicit review using existing advanced editor. Only authored replacement and matcher enter scenario state. Three acceptance tests added; exact-head CI and review pending.
 
 ## Data Overrides 2.0
 
