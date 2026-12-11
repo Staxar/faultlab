@@ -137,6 +137,21 @@ function applyAtPath(
   }
 }
 
+// Build paths only from own properties of the selected parsed JSON sample.
+// A literal "*" is ambiguous in FaultLab's existing wildcard grammar.
+export function selectedJsonPointer(root: unknown, tokens: readonly string[], wildcardArrays = false): string | null {
+  let value = root;
+  const path: string[] = [];
+  for (const token of tokens) {
+    if (["*", "__proto__", "constructor", "prototype"].includes(token)) return null;
+    if (!hasChild(value, token)) return null;
+    path.push(wildcardArrays && Array.isArray(value) ? "*" : escapeJsonPointerToken(token));
+    value = getChild(value, token);
+  }
+  const pointer = path.length ? "/" + path.join("/") : "";
+  return isJsonMutationPath(pointer) ? pointer : null;
+}
+
 function parseJsonPointer(path: string): string[] | null {
   if (path === "") return [];
   if (!path.startsWith("/") || path.length > 2048) return null;

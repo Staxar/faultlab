@@ -1,7 +1,7 @@
 import { isJsonMutationPath, parseOverrideJson, type JsonMutation } from "./mutations";
 
 export type { JsonMutation } from "./mutations";
-export { applyJsonMutations, collectJsonPaths, parseOverrideJson, previewJsonMutations } from "./mutations";
+export { applyJsonMutations, collectJsonPaths, parseOverrideJson, previewJsonMutations, selectedJsonPointer } from "./mutations";
 
 export type RuleAction =
   | {

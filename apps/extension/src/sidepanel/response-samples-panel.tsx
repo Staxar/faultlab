@@ -1,4 +1,5 @@
 import React,{useEffect,useState} from "react";
+import {JsonTree} from "./json-tree";
 import type {RecordedRequest,ResponseSample,RuntimeMessage} from "@faultlab/core";
 type Reply={ok:boolean;error?:string;sample?:ResponseSample;sampleCaptureEnabled?:boolean};
 const reasons:Record<Extract<ResponseSample,{state:"unavailable"}>["reason"],string>={
@@ -49,7 +50,7 @@ export function ResponseSamplesPanel({request,send}:{request?:RecordedRequest;se
       <button type="button" className="secondary" disabled={busy} onClick={()=>void change({type:"CLEAR_RESPONSE_SAMPLES"})}>Clear response samples</button>
       {!id&&<p className="field-hint">Select a Fetch / XHR request above to inspect its captured JSON.</p>}
       {id&&<div aria-live="polite">
-        {!sample||sample.state==="pending"?<p>Waiting for response sample…</p>:sample.state==="unavailable"?<p>{reasons[sample.reason]}</p>:<pre aria-label="Captured JSON response" style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",maxHeight:"280px",overflow:"auto"}}>{sample.body}</pre>}
+        {!sample||sample.state==="pending"?<p>Waiting for response sample…</p>:sample.state==="unavailable"?<p>{reasons[sample.reason]}</p>:<JsonTree key={id+":"+sample.body} body={sample.body}/>}
       </div>}
     </>}
     {error&&<p role="alert">{error}</p>}

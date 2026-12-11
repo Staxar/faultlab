@@ -14,7 +14,9 @@ FL-004 accepted: [PR #29](https://github.com/Staxar/faultlab/pull/29), merge `6e
 
 FL-005 accepted: [PR #30](https://github.com/Staxar/faultlab/pull/30), merge `e6e5c92983619ade2a80a4ade027c3d200693f86`, [master CI](https://github.com/Staxar/faultlab/actions/runs/48658950633). 29 Vitest, 21 Playwright, 7 validator tests. [Screenshot review](https://github.com/Staxar/faultlab/pull/30#issuecomment-7602070627): 12 images, 320/480/960, no visible clipping in synthetic views.
 
-FL-006 active: Explorer is default; grouped exact endpoint/method/operation, filters, individual request metadata and click-to-inspect JSON, legacy multi-selection actions retained. No additional capture or persistence. Exact-head tests and populated screenshot review pending. JSON tree and visual editing remain FL-007/008.
+FL-006 accepted: [PR #31](https://github.com/Staxar/faultlab/pull/31), merge `96cae2fb30535c8b4b97d38d5691088554c6e655`, [master CI](https://github.com/Staxar/faultlab/actions/runs/48662960873). 30 Vitest, 23 Playwright, 7 validator tests.
+
+FL-007 active: typed expandable JSON tree, search, keyboard navigation, own-property escaped pointer selection, explicit array wildcard and copy, raw JSON fallback. Real Chromium acceptance tests added; exact-head CI and screenshots pending. Visual editing remains FL-008.
 
 ## Data Overrides 2.0
 
