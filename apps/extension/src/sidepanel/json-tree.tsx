@@ -1,5 +1,6 @@
 import React,{useMemo,useRef,useState} from "react";
-import {selectedJsonPointer} from "@faultlab/core";
+import {selectedJsonPointer,type RecordedRequest,type Scenario} from "@faultlab/core";
+import {VisualOverrideEditor} from "./visual-override-editor";
 
 type Node={id:string;tokens:string[];key:string;value:unknown;type:string;parent:string|null;depth:number;children:Node[]};
 const LIMIT=4000;
@@ -25,7 +26,7 @@ function preview(node:Node){
   const text=JSON.stringify(node.value)??"";
   return text.length>180?text.slice(0,177)+"…":text;
 }
-export function JsonTree({body}:{body:string}){
+export function JsonTree({body,request,onDraft}:{body:string;request?:RecordedRequest;onDraft:(scenario:Scenario)=>void}){
   const value:unknown=useMemo(()=>JSON.parse(body),[body]);
   const {root,truncated}=useMemo(()=>build(value),[value]);
   const [expanded,setExpanded]=useState<Set<string>>(()=>new Set([root.id]));
@@ -33,6 +34,7 @@ export function JsonTree({body}:{body:string}){
   const [query,setQuery]=useState("");
   const [wildcard,setWildcard]=useState(false);
   const [notice,setNotice]=useState("");
+  const [editing,setEditing]=useState(false);
   const refs=useRef(new Map<string,HTMLButtonElement>());
   const all=useMemo(()=>{
     const result:Node[]=[];
@@ -63,7 +65,7 @@ export function JsonTree({body}:{body:string}){
   const generalized=selectedJsonPointer(value,chosen.tokens,true);
   const pointer=wildcard?generalized:exact;
   const focusId=rows.some(n=>n.id===selected)?selected:rows[0]?.id;
-  function choose(n:Node,focus=false){setSelected(n.id);setWildcard(false);setNotice("");if(focus)refs.current.get(n.id)?.focus();}
+  function choose(n:Node,focus=false){setSelected(n.id);setWildcard(false);setNotice("");setEditing(false);if(focus)refs.current.get(n.id)?.focus();}
   function toggle(n:Node){setExpanded(old=>{const next=new Set(old);if(next.has(n.id))next.delete(n.id);else next.add(n.id);return next;});}
   function keydown(event:React.KeyboardEvent<HTMLButtonElement>,node:Node,index:number){
     let target:Node|undefined;
@@ -97,10 +99,12 @@ export function JsonTree({body}:{body:string}){
     <div className="json-selection">
       <strong>Selected JSON Pointer</strong>
       {pointer===null?<p role="status">This field has an ambiguous or unsafe override path.</p>:<code aria-label="Selected JSON Pointer">{pointer===""?"(root)":pointer}</code>}
-      {exact!==null&&generalized!==null&&exact!==generalized&&<label><input type="checkbox" checked={wildcard} onChange={e=>{setWildcard(e.target.checked);setNotice("");}}/> All matching array items</label>}
+      {exact!==null&&generalized!==null&&exact!==generalized&&<label><input type="checkbox" checked={wildcard} onChange={e=>{setWildcard(e.target.checked);setNotice("");setEditing(false);}}/> All matching array items</label>}
       <button type="button" className="secondary" disabled={pointer===null} onClick={async()=>{if(pointer===null)return;try{await navigator.clipboard.writeText(pointer);setNotice("Path copied");}catch{setNotice("Clipboard unavailable; select and copy the path manually.");}}}>Copy path</button>
+      {request&&<button type="button" className="primary" disabled={pointer===null} onClick={()=>setEditing(v=>!v)}>{editing?"Cancel visual edit":"Modify selected field"}</button>}
       {notice&&<p role="status">{notice}</p>}
     </div>
+    {editing&&request&&pointer!==null&&<VisualOverrideEditor key={chosen.id+":"+wildcard} request={request} body={body} tokens={chosen.tokens} wildcard={wildcard} value={chosen.value} onDraft={onDraft}/>}
     <details><summary>Raw JSON</summary><pre aria-label="Captured JSON response" style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",maxHeight:"280px",overflow:"auto"}}>{body}</pre></details>
   </section>;
 }

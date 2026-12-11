@@ -1,6 +1,6 @@
 import React,{useEffect,useState} from "react";
 import {JsonTree} from "./json-tree";
-import type {RecordedRequest,ResponseSample,RuntimeMessage} from "@faultlab/core";
+import type {RecordedRequest,ResponseSample,RuntimeMessage,Scenario} from "@faultlab/core";
 type Reply={ok:boolean;error?:string;sample?:ResponseSample;sampleCaptureEnabled?:boolean};
 const reasons:Record<Extract<ResponseSample,{state:"unavailable"}>["reason"],string>={
   disabled:"Response capture is off", "not-captured":"No sample (capture after opting in, or sample cleared/evicted)",
@@ -8,7 +8,7 @@ const reasons:Record<Extract<ResponseSample,{state:"unavailable"}>["reason"],str
   "too-deep":"JSON is too deeply nested or contains unsupported numbers", "invalid-json":"Response contains invalid JSON",
   unreadable:"Response body unavailable from Chrome",redirect:"Redirect response not captured",busy:"Capture busy; sample skipped",
 };
-export function ResponseSamplesPanel({request,send}:{request?:RecordedRequest;send:(message:RuntimeMessage)=>Promise<Reply>}) {
+export function ResponseSamplesPanel({request,send,onDraft}:{request?:RecordedRequest;send:(message:RuntimeMessage)=>Promise<Reply>;onDraft:(scenario:Scenario)=>void}) {
   const [enabled,setEnabled]=useState(false);
   const [result,setResult]=useState<{id:string;sample:ResponseSample}>();
   const [error,setError]=useState("");
@@ -50,7 +50,7 @@ export function ResponseSamplesPanel({request,send}:{request?:RecordedRequest;se
       <button type="button" className="secondary" disabled={busy} onClick={()=>void change({type:"CLEAR_RESPONSE_SAMPLES"})}>Clear response samples</button>
       {!id&&<p className="field-hint">Select a Fetch / XHR request above to inspect its captured JSON.</p>}
       {id&&<div aria-live="polite">
-        {!sample||sample.state==="pending"?<p>Waiting for response sample…</p>:sample.state==="unavailable"?<p>{reasons[sample.reason]}</p>:<JsonTree key={id+":"+sample.body} body={sample.body}/>}
+        {!sample||sample.state==="pending"?<p>Waiting for response sample…</p>:sample.state==="unavailable"?<p>{reasons[sample.reason]}</p>:<JsonTree key={id+":"+sample.body} body={sample.body} request={request} onDraft={onDraft}/>}
       </div>}
     </>}
     {error&&<p role="alert">{error}</p>}

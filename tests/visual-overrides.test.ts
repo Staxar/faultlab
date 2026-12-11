@@ -1,0 +1,21 @@
+import {expect,it} from "vitest";
+import {visualDraft} from "../apps/extension/src/sidepanel/visual-override-model";
+const request={id:"r",url:"https://example.test/graphql?token=secret",method:"POST",resourceType:"fetch",graphqlOperationName:"Products"};
+it("[FL-008-01] authors only selected replacement, validates types and contextual operations",()=>{
+  const body='{"data":{"items":[{"stock":4},{"stock":9}],"private":"never-save"}}';
+  const create=(tokens:string[],op:Parameters<typeof visualDraft>[4],type:Parameters<typeof visualDraft>[5],input:string,field="",wildcard=false)=>visualDraft(request,body,tokens,wildcard,op,type,input,field,"custom-test");
+  const draft=create(["data","items","0","stock"],"replace","number","0");
+  expect(draft.scenario.rules[0].matcher).toEqual({urlEndpoint:"https://example.test/graphql",methods:["POST"],resourceTypes:["fetch"],graphqlOperationName:"Products"});
+  expect(draft.scenario.rules[0].action).toEqual({type:"mutate",probability:1,mutations:[{op:"set",path:"/data/items/0/stock",json:"0"}]});
+  expect(JSON.stringify(draft.scenario)).not.toContain("never-save");expect(JSON.stringify(draft.scenario)).not.toContain("token=secret");
+  expect(JSON.parse(draft.preview.body).data.items).toEqual([{stock:0},{stock:9}]);
+  expect(create(["data","items","0","stock"],"null","json","","",true).preview.matches).toEqual([2]);
+  expect(JSON.parse(create(["data","items","0"],"remove","json","").preview.body).data.items).toEqual([{stock:9}]);
+  expect(JSON.parse(create(["data"],"add","string","new","a/b").preview.body).data["a/b"]).toBe("new");
+  expect(JSON.parse(create(["data","items"],"append","json",'{"stock":2}').preview.body).data.items).toHaveLength(3);
+  expect(create([],"replace","boolean","false").preview.body).toBe("false");
+  expect(()=>create(["data"],"add","number","1","__proto__")).toThrow();
+  expect(()=>create(["data"],"replace","number","")).toThrow();
+  expect(()=>create([],"remove","json","")).toThrow();
+  expect(()=>create(["data","items","0","stock"],"replace","number","4")).toThrow();
+});
