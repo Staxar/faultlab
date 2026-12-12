@@ -1,5 +1,6 @@
 import {expect,it} from "vitest";
-import {RuleFeedbackStore,overlappingRules} from "../apps/extension/src/background/rule-feedback";
+import {RuleFeedbackStore} from "../apps/extension/src/background/rule-feedback";
+import {overlappingRules} from "../apps/extension/src/shared/rule-overlap";
 import {isRuntimeMessage} from "../apps/extension/src/shared/messages";
 import type {FaultRule} from "../packages/core/src/index";
 

@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useState} from "react";
 import type {Scenario,RuleFeedbackSnapshot,RuleFeedbackReason} from "@faultlab/core";
-import {overlappingRules} from "../background/rule-feedback";
+import {overlappingRules} from "../shared/rule-overlap";
 import {send} from "./runtime-client";
 const labels:Record<RuleFeedbackReason,string>={unchanged:"Unchanged response",limit:"Application limit exhausted",shadowed:"Earlier matching rule selected",probability:"Probability skipped", "no-body":"No response body", "queue-full":"Sequence queue full", "invalid-json":"Invalid JSON", "body-too-large":"Response too large", "read-failed":"Body read failed", "fulfill-failed":"Response fulfillment failed", "command-failed":"Browser command failed"};
 export function RuleFeedbackPanel({scenario}:{scenario:Scenario}){
@@ -15,7 +15,7 @@ export function RuleFeedbackPanel({scenario}:{scenario:Scenario}){
   const rows=snapshot?.scenarioId===scenario.id?snapshot.rules:[];
   return <section className="rule-feedback" aria-label="Rule feedback">
     <h3>Rule feedback</h3><p className="field-hint">Session only. Applied counts confirmed browser actions; throttle counts configuration, not requests.</p>
-    {overlaps.length>0&&<p role="status" className="rule-warning">Potential overlap: {overlaps.length===20?"20+":overlaps.length} rule pairs. Earlier eligible rules win in the same interception stage.</p>}
+    {overlaps.length>0&&<p className="rule-warning">Potential overlap: {overlaps.length===20?"20+":overlaps.length} rule pairs. Earlier eligible rules win in the same interception stage.</p>}
     {!snapshot&&<p className="field-hint">Waiting for rule feedback…</p>}
     {rows.map(row=><article key={row.ruleId} className="feedback-rule" aria-label={"Feedback for "+(scenario.rules.find(r=>r.id===row.ruleId)?.name??row.ruleId)}>
       <strong>{scenario.rules.find(r=>r.id===row.ruleId)?.name??row.ruleId}</strong>
