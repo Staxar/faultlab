@@ -1,5 +1,5 @@
 import React,{useState} from "react";
-import type { RuntimeState, RecordedEvent, RecordedRequest } from "@faultlab/core";
+import type { RuntimeState, RecordedEvent, RecordedRequest, Scenario } from "@faultlab/core";
 import { ResponseSamplesPanel } from "./response-samples-panel";
 import { send } from "./runtime-client";
 import { ExplorerRequests,RequestDetails } from "./explorer-requests";
@@ -9,7 +9,7 @@ function describeRecordedEvent(event: RecordedEvent): string {
   return `${event.action === "click" ? "Clicked" : "Changed"} ${event.target}`;
 }
 
-export function RecorderPanel({recorder,visible,loading,selectedRecordings,hasSelectedApiRequests,startRecording,stopRecording,clearRecording,toggleRecordingSelection,createFromRecording,openOverrideFromRecording}:{recorder:RuntimeState["recorder"];visible:boolean;loading:boolean;selectedRecordings:ReadonlySet<string>;hasSelectedApiRequests:boolean;startRecording:()=>void;stopRecording:()=>void;clearRecording:()=>void;toggleRecordingSelection:(id:string)=>void;createFromRecording:()=>void;openOverrideFromRecording:()=>void}){
+export function RecorderPanel({recorder,visible,loading,selectedRecordings,hasSelectedApiRequests,startRecording,stopRecording,clearRecording,toggleRecordingSelection,createFromRecording,openOverrideFromRecording,onVisualDraft}:{recorder:RuntimeState["recorder"];visible:boolean;loading:boolean;selectedRecordings:ReadonlySet<string>;hasSelectedApiRequests:boolean;startRecording:()=>void;stopRecording:()=>void;clearRecording:()=>void;toggleRecordingSelection:(id:string)=>void;createFromRecording:()=>void;openOverrideFromRecording:()=>void;onVisualDraft:(scenario:Scenario)=>void}){
   const [selectedId,setSelectedId]=useState("");
   const selected=recorder.requests.find(request=>request.id===selectedId);
   return (<section className="recorder-panel" hidden={!visible}>
@@ -77,7 +77,7 @@ export function RecorderPanel({recorder,visible,loading,selectedRecordings,hasSe
           </>
         )}
         {selected&&<RequestDetails request={selected}/>}
-        {visible&&recorder.active&&<ResponseSamplesPanel request={selected} send={send}/>}
+        {visible&&recorder.active&&<ResponseSamplesPanel request={selected} send={send} onDraft={onVisualDraft}/>}
         {recorder.events.length > 0 && (
           <div className="recorded-events">
             <span className="field-hint">Journey timeline</span>

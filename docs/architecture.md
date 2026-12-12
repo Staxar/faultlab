@@ -98,3 +98,8 @@ Explorer is the default view. Pure explorer-model groups metadata by normalized 
 
 ### FL-007 JSON inspection
 The selected transient sample is parsed locally and rendered as text in a bounded tree (4,000 nodes). Core derives pointers from own properties and rejects ambiguous literal wildcard and unsafe traversal keys. Array wildcard is an explicit choice; existing mutation grammar is unchanged. Raw JSON remains available in a collapsed disclosure. No persistence or extra permissions.
+
+### FL-008 visual authoring
+The selected JSON tree node opens a local typed editor. The pure visual draft builder validates a contextual mutation and exact request matcher; actual before/after uses the existing core engine. Only the authored mutation and matcher are handed to the existing advanced scenario dialog, never the captured original or preview output. No new runtime messages, dependencies or permissions.
+
+For exact visual matchers the adapter correlates Network metadata with Fetch pauses using the network request ID and matching normalized endpoint/method. Network resource classification is preferred to match the Recorder; missing operation metadata may fall back to the correlated operation name. Store only bounded metadata, never POST data. Clear on completion, failure, navigation and detach.

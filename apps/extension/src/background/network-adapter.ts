@@ -12,10 +12,12 @@ import {
   type RecordedEvent,
   type RecordedRequest,
   type ResponseAction,
+  type RequestContext,
 } from "@faultlab/core";
 
 import { SessionLifecycle, type SessionToken } from "./session-lifecycle";
 import { PassiveCapture } from "./passive-capture";
+import { RequestMetadata } from "./request-metadata";
 import { ResponseSamples, SAMPLE_BYTES, SAMPLE_TOTAL_BYTES } from "./response-samples";
 
 const MAX_PENDING_SEQUENCE_RESPONSES = 16;
@@ -53,6 +55,7 @@ export class ChromeNetworkAdapter {
   private responseQueues = new Map<string, { tail: Promise<void>; pending: number }>();
   private applicationCounts = new Map<string, number>();
   private readonly capture = new PassiveCapture();
+  private readonly requestMetadata = new RequestMetadata();
   private readonly samples = new ResponseSamples();
   private networkEnabled = false;
   private fetchEnabled = false;
@@ -81,6 +84,7 @@ export class ChromeNetworkAdapter {
         }
       } else if (method === "Network.loadingFinished") {
         const event = params as {requestId?: unknown; timestamp?: unknown; encodedDataLength?:unknown};
+        if(source.tabId===this.attachedTabId)this.requestMetadata.finish(event.requestId);
         if (this.recording && source.tabId === this.attachedTabId) {
           this.capture.finish(event.requestId,event.timestamp);
           const tabId=source.tabId;
@@ -100,6 +104,7 @@ export class ChromeNetworkAdapter {
         );
       } else if (method === "Network.loadingFailed") {
         const event = params as {requestId?: unknown; timestamp?: unknown};
+        if(source.tabId===this.attachedTabId)this.requestMetadata.finish(event.requestId);
         if (this.recording && source.tabId === this.attachedTabId) {
           this.capture.finish(event.requestId,event.timestamp);
           this.samples.fail(event.requestId);
@@ -294,6 +299,7 @@ export class ChromeNetworkAdapter {
   }
 
   private resetDiscoveredData(): void {
+    this.requestMetadata.clear();
     this.observedUrls.clear();
     this.observedGraphqlOperations.clear();
     this.observedJsonPaths.clear();
@@ -456,6 +462,7 @@ export class ChromeNetworkAdapter {
 
   private handleNetworkRequest(tabId: number, event: Parameters<PassiveCapture["request"]>[0]): void {
     if (this.attachedTabId !== tabId || !event.request || typeof event.request.url !== "string") return;
+    this.requestMetadata.observe(event);
     const post = event.request.postData;
     const operation = typeof post === "string" && post.length <= 16384 ? getGraphqlOperationName(post) : undefined;
     this.observeEndpoint(event.request.url,operation);
@@ -477,15 +484,14 @@ export class ChromeNetworkAdapter {
     const counts = this.applicationCounts;
 
     try {
-      const graphqlOperationName = getGraphqlOperationName(
-        event.request.postData,
-      );
+      const context = this.requestMetadata.resolve(event);
+      const {graphqlOperationName}=context;
       // Keep legacy discovery for requests paused before Network events arrive.
       // Recorder entries come exclusively from the passive Network domain.
       this.observeEndpoint(event.request.url,graphqlOperationName);
 
       if (event.responseStatusCode != null) {
-        const task = this.handleResponse(tabId,event,token,graphqlOperationName);
+        const task = this.handleResponse(tabId,event,token,context);
         this.responseTasks.add(task);
         try { await task; } finally { this.responseTasks.delete(task); }
         return;
@@ -496,12 +502,7 @@ export class ChromeNetworkAdapter {
           candidate.action.type !== "throttle" &&
           !isResponseAction(candidate.action) &&
           this.hasRemainingApplications(candidate) &&
-          matchesRule(candidate, {
-            url: event.request.url,
-            method: event.request.method,
-            resourceType: event.resourceType?.toLowerCase(),
-            graphqlOperationName,
-          }),
+          matchesRule(candidate, context),
       );
 
       if (!rule || !shouldApply(rule.action.probability)) {
@@ -616,7 +617,7 @@ export class ChromeNetworkAdapter {
     tabId: number,
     event: RequestPausedEvent,
     token: SessionToken,
-    graphqlOperationName = getGraphqlOperationName(event.request.postData),
+    context: RequestContext,
   ): Promise<void> {
     const continueResponse = () =>
       this.continuePausedRequest(tabId, event, true);
@@ -624,12 +625,7 @@ export class ChromeNetworkAdapter {
       (candidate) =>
         isResponseAction(candidate.action) &&
         (candidate.action.type === "sequence" || this.hasRemainingApplications(candidate)) &&
-        matchesRule(candidate, {
-          url: event.request.url,
-          method: event.request.method,
-          resourceType: event.resourceType?.toLowerCase(),
-          graphqlOperationName,
-        }),
+        matchesRule(candidate, context),
     );
 
     if (
