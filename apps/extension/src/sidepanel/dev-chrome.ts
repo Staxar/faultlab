@@ -7,6 +7,7 @@ import {
   type RuntimeMessage,
   type RuntimeState,
   type ResponseSample,
+  type RuleFeedbackSnapshot,
 } from "@faultlab/core";
 
 type DevResponse = {
@@ -20,6 +21,7 @@ type DevResponse = {
   screenshotDataUrl?: string;
   sample?: ResponseSample;
   sampleCaptureEnabled?: boolean;
+  feedback?: RuleFeedbackSnapshot;
   error?: string;
 };
 
@@ -154,6 +156,8 @@ export function installDevChrome(): void {
           return {ok:true,sampleCaptureEnabled};
         case "GET_RESPONSE_SAMPLE":
           return {ok:true,sample:{state:"unavailable",reason:sampleCaptureEnabled?"not-captured":"disabled"}};
+        case "GET_RULE_FEEDBACK":
+          return {ok:true,feedback:{scenarioId:state.activeScenarioId,rules:state.enabled?(state.scenarios.find(s=>s.id===state.activeScenarioId)?.rules??[]).map(r=>({ruleId:r.id,matched:0,applied:0,skipped:0,errors:0,reasons:{}})):[]}};
         case "GET_STATE":
           return response();
         case "GET_DISCOVERED_DATA":

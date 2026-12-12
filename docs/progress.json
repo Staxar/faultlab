@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "active": "FL-008",
+  "active": "FL-009",
   "completed": [
     {
       "id": "FL-000",
@@ -49,6 +49,12 @@
       "sha": "2374889c31dc71a0c8878ea5d1a3304e8166d70d",
       "ci": "https://github.com/Staxar/faultlab/actions/runs/48733139810",
       "review": "PR #32 exact-head CI and security green, screenshots reviewed at 320/960, squash merged and post-merge master CI passed."
+    },
+    {
+      "id": "FL-008",
+      "sha": "092cb698174b1367764213845e67fe9dd6421312",
+      "ci": "https://github.com/Staxar/faultlab/actions/runs/49030269806",
+      "review": "PR #33 exact-head CI and security passed, persisted rule and real Chromium behavior reviewed; squash merged and post-merge master CI passed."
     }
   ]
 }

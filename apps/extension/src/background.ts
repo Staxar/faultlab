@@ -85,7 +85,7 @@ async function selectedTab(): Promise<number | undefined> {
   return tab?.url && /^https?:/.test(tab.url) ? tab.id : undefined;
 }
 
-async function syncNetwork(state: RuntimeState, tabId?: number): Promise<void> {
+async function syncNetwork(state: RuntimeState, tabId?: number, forceReset = false): Promise<void> {
   const scenario = state.scenarios.find(
     (candidate) => candidate.id === state.activeScenarioId,
   );
@@ -113,6 +113,7 @@ async function syncNetwork(state: RuntimeState, tabId?: number): Promise<void> {
     state.recorder.active,
     state.errorMonitor.active,
     state.enabled ? state.activeScenarioId ?? undefined : undefined,
+    forceReset,
   );
 }
 
@@ -181,6 +182,10 @@ chrome.runtime.onMessage.addListener(
           return { ok: true, state: liveState };
         }
         return { ok: true, state };
+      }
+      if (typedMessage.type === "GET_RULE_FEEDBACK") {
+        if (!sender.url?.startsWith(chrome.runtime.getURL(""))) return {ok:false,error:"Extension page required"};
+        return {ok:true,feedback:networkAdapter.getRuleFeedback()};
       }
       if (typedMessage.type === "GET_DISCOVERED_DATA") {
         return { ok: true, discovered: networkAdapter.getDiscoveredData() };
@@ -393,7 +398,7 @@ chrome.runtime.onMessage.addListener(
         };
         await chrome.storage.local.set({ [KEY]: next });
         try {
-          await syncNetwork(next, selected);
+          await syncNetwork(next, selected, true);
         } catch (error) {
           await chrome.storage.local.set({ [KEY]: state });
           return {

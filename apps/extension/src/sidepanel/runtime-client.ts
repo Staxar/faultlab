@@ -1,4 +1,4 @@
-import type { RuntimeMessage, RuntimeState, ResponseSample } from "@faultlab/core";
+import type { RuntimeMessage, RuntimeState, ResponseSample, RuleFeedbackSnapshot } from "@faultlab/core";
 
 export const devChromeReady = import.meta.env.DEV
   ? import("./dev-chrome").then(({ installDevChrome }) => installDevChrome())
@@ -15,6 +15,7 @@ export type RuntimeResponse = {
   screenshotDataUrl?: string;
   sample?: ResponseSample;
   sampleCaptureEnabled?: boolean;
+  feedback?: RuleFeedbackSnapshot;
   error?: string;
 };
 export const send = (message: RuntimeMessage): Promise<RuntimeResponse> =>

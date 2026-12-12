@@ -4,7 +4,7 @@ export { isScenarioPayload } from "./scenario-contract";
 export const FAULTLAB_CHANNEL = "faultlab";
 
 const MESSAGE_KEYS: Record<RuntimeMessage["type"], readonly string[]> = {
-  GET_STATE: [], GET_DISCOVERED_DATA: [], SET_ENABLED: ["enabled"],
+  GET_STATE: [], GET_RULE_FEEDBACK: [], GET_DISCOVERED_DATA: [], SET_ENABLED: ["enabled"],
   GET_SAMPLE_STATUS: [], SET_SAMPLE_CAPTURE: ["enabled"], GET_RESPONSE_SAMPLE: ["requestId"], CLEAR_RESPONSE_SAMPLES: [],
   ACTIVATE_SCENARIO: ["scenarioId"], DEACTIVATE_SCENARIO: [],
   UPDATE_SCENARIO: ["scenario"], RESET_SCENARIO: ["scenarioId"], CREATE_SCENARIO: ["scenario"],
@@ -27,6 +27,7 @@ export function isRuntimeMessage(message: unknown): message is RuntimeMessage {
   };
   if (
     candidate.type === "GET_STATE" ||
+    candidate.type === "GET_RULE_FEEDBACK" ||
     candidate.type === "GET_DISCOVERED_DATA" ||
     candidate.type === "DEACTIVATE_SCENARIO"
   ) {
