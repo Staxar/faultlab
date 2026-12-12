@@ -275,8 +275,22 @@ export type ResponseSample =
   | { state: "available"; body: string; bytes: number }
   | { state: "unavailable"; reason: "disabled" | "not-captured" | "non-json" | "too-large" | "too-deep" | "invalid-json" | "unreadable" | "redirect" | "busy" };
 
+export type RuleFeedbackReason = "unchanged" | "limit" | "shadowed" | "probability" | "no-body" | "queue-full" | "invalid-json" | "body-too-large" | "read-failed" | "fulfill-failed" | "command-failed";
+export type RuleFeedback = {
+  ruleId: string;
+  matched: number;
+  applied: number;
+  skipped: number;
+  errors: number;
+  lastAt?: number;
+  lastReason?: RuleFeedbackReason;
+  reasons: Partial<Record<RuleFeedbackReason, number>>;
+};
+export type RuleFeedbackSnapshot = { scenarioId: string | null; rules: RuleFeedback[] };
+
 export type RuntimeMessage =
   | { type: "GET_STATE" }
+  | { type: "GET_RULE_FEEDBACK" }
   | { type: "GET_DISCOVERED_DATA" }
   | { type: "GET_SAMPLE_STATUS" }
   | { type: "SET_SAMPLE_CAPTURE"; enabled: boolean }

@@ -23,6 +23,7 @@ import type {
 } from "@faultlab/core";
 import { isScenarioPayload } from "../shared/scenario-contract";
 import { scenarioRecipes } from "./scenario-recipes";
+import { RuleFeedbackPanel } from "./rule-feedback-panel";
 import { WorkspaceShell } from "./workspace-shell";
 import { RecorderPanel } from "./recorder-panel";
 import { type View } from "./workspace-state";
@@ -764,6 +765,7 @@ function App() {
         <div className="dev-banner">Local development mode · Chrome APIs mocked</div>
       )}
       <WorkspaceShell state={state} loading={loading} view={view} onView={setView} onAction={message=>void refresh(message)}/>
+      {state.enabled&&activeScenario&&<RuleFeedbackPanel key={activeScenario.id} scenario={activeScenario}/>}
       {error && !draft && <div className="error" role="alert">{error}</div>}
       <RecorderPanel recorder={state.recorder} visible={view==="Network Recorder"} loading={loading} selectedRecordings={selectedRecordings} hasSelectedApiRequests={selectedApiRequests.length>0} startRecording={startRecording} stopRecording={stopRecording} clearRecording={clearRecording} toggleRecordingSelection={toggleRecordingSelection} createFromRecording={createFromRecording} openOverrideFromRecording={openOverrideFromRecording} onVisualDraft={scenario=>{setError(null);setDraft(scenario);}}/>
       <section className="issues-panel" hidden={view !== "Error Observatory"}>

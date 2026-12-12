@@ -18,7 +18,9 @@ FL-006 accepted: [PR #31](https://github.com/Staxar/faultlab/pull/31), merge `96
 
 FL-007 accepted: [PR #32](https://github.com/Staxar/faultlab/pull/32), merge `2374889c31dc71a0c8878ea5d1a3304e8166d70d`, [master CI](https://github.com/Staxar/faultlab/actions/runs/48733139810). 31 Vitest, 25 Playwright, 7 validator tests.
 
-FL-008 active: contextual typed visual overrides, exact matcher from selected request, actual transient before/after, explicit review using existing advanced editor. Only authored replacement and matcher enter scenario state. CI 48760086827 passed 32 Vitest and 7 validator tests but failed FL-008-02/03: real response stayed unchanged after activation. Trace confirms UI preview and activation. Added bounded Network/Fetch metadata correlation (same endpoint/method, request ID) and exact saved matcher assertions; revalidation pending.
+FL-008 accepted: [PR #33](https://github.com/Staxar/faultlab/pull/33), merge `092cb698174b1367764213845e67fe9dd6421312`, [master CI](https://github.com/Staxar/faultlab/actions/runs/49030269806). 33 Vitest, 27 Playwright, 7 validator tests. Real GraphQL visual override and restoration verified; only authored replacement saved.
+
+FL-009 active: session-local per-rule feedback, matching and confirmed browser outcomes separated, bounded reason codes, potential overlap warning, reset per activation. Actual first eligible rule selection preserved. Exact-head tests pending.
 
 ## Data Overrides 2.0
 

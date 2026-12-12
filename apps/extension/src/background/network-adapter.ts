@@ -4,7 +4,6 @@ import {
   getGraphqlOperationName,
   getSequenceReplacement,
   isResponseAction,
-  matchesRule,
   shouldApply,
   type FaultRule,
   type DetectedIssue,
@@ -13,8 +12,10 @@ import {
   type RecordedRequest,
   type ResponseAction,
   type RequestContext,
+  type RuleFeedbackReason,
 } from "@faultlab/core";
 
+import { RuleFeedbackStore } from "./rule-feedback";
 import { SessionLifecycle, type SessionToken } from "./session-lifecycle";
 import { PassiveCapture } from "./passive-capture";
 import { RequestMetadata } from "./request-metadata";
@@ -54,6 +55,7 @@ export class ChromeNetworkAdapter {
   private observedJsonPaths = new Set<string>();
   private responseQueues = new Map<string, { tail: Promise<void>; pending: number }>();
   private applicationCounts = new Map<string, number>();
+  private readonly feedback = new RuleFeedbackStore();
   private readonly capture = new PassiveCapture();
   private readonly requestMetadata = new RequestMetadata();
   private readonly samples = new ResponseSamples();
@@ -125,6 +127,7 @@ export class ChromeNetworkAdapter {
         this.rules = [];
         this.scenarioId = undefined;
         this.applicationCounts = new Map();
+        this.feedback.reset();
         this.responseQueues.clear();
         void this.clearPendingTimeouts();
         this.resetDiscoveredData();
@@ -138,9 +141,10 @@ export class ChromeNetworkAdapter {
     recording = false,
     monitoring = false,
     scenarioId?: string,
+    forceReset = false,
   ): Promise<void> {
     const operation = this.operation.then(() =>
-      this.applyRulesNow(tabId, rules, recording, monitoring, scenarioId),
+      this.applyRulesNow(tabId, rules, recording, monitoring, scenarioId, forceReset),
     );
     this.operation = operation.then(
       () => undefined,
@@ -156,6 +160,12 @@ export class ChromeNetworkAdapter {
       () => undefined,
     );
     return operation;
+  }
+
+  getRuleFeedback() { return this.feedback.snapshot(this.scenarioId); }
+
+  private finishFeedback(token:SessionToken,rule:FaultRule,outcome:"applied"|"skipped"|"errors",reason?:RuleFeedbackReason):void {
+    if(this.session.isCurrent(token))this.feedback.finish(rule.id,outcome,reason);
   }
 
   getGraphqlOperations(): string[] {
@@ -311,8 +321,10 @@ export class ChromeNetworkAdapter {
     recording: boolean,
     monitoring: boolean,
     scenarioId?: string,
+    forceReset = false,
   ): Promise<void> {
     const sameRules =
+      !forceReset &&
       this.attachedTabId === tabId &&
       this.scenarioId === scenarioId &&
       JSON.stringify(this.rules) === JSON.stringify(rules);
@@ -341,6 +353,7 @@ export class ChromeNetworkAdapter {
     if (!sameRules) {
       this.rules = [];
       this.applicationCounts = new Map();
+      this.feedback.reset(rules);
       this.responseQueues.clear();
     }
     const wasRecording = this.recording;
@@ -365,12 +378,14 @@ export class ChromeNetworkAdapter {
           });
           this.fetchEnabled = true;
         }
-        const throttle = rules.find(
-          (rule) =>
-            rule.enabled &&
-            rule.action.type === "throttle" &&
-            shouldApply(rule.action.probability),
-        );
+        let throttle:FaultRule|undefined;
+        for(const candidate of rules){
+          if(!candidate.enabled||candidate.action.type!=="throttle")continue;
+          this.feedback.match(candidate.id);
+          if(throttle)this.feedback.finish(candidate.id,"skipped","shadowed");
+          else if(!shouldApply(candidate.action.probability))this.feedback.finish(candidate.id,"skipped","probability");
+          else throttle=candidate;
+        }
         // Observation must not change network conditions, including a reset.
         if (throttle || this.throttled) {
           this.throttled = true;
@@ -393,6 +408,7 @@ export class ChromeNetworkAdapter {
               },
           );
           this.throttled = throttle !== undefined;
+          if(throttle)this.feedback.finish(throttle.id,"applied");
         }
       }
       if (monitoring && !this.runtimeEnabled) {
@@ -416,6 +432,7 @@ export class ChromeNetworkAdapter {
     this.rules = [];
     this.scenarioId = undefined;
     this.applicationCounts = new Map();
+    this.feedback.reset();
     this.responseQueues.clear();
     const tabId = this.attachedTabId;
     if (tabId == null) { await this.clearPendingTimeouts(); return; }
@@ -482,6 +499,7 @@ export class ChromeNetworkAdapter {
     const token = this.session.token(tabId);
     if (!token) return;
     const counts = this.applicationCounts;
+    let selected:FaultRule|undefined;
 
     try {
       const context = this.requestMetadata.resolve(event);
@@ -497,20 +515,13 @@ export class ChromeNetworkAdapter {
         return;
       }
 
-      const rule = this.rules.find(
-        (candidate) =>
-          candidate.action.type !== "throttle" &&
-          !isResponseAction(candidate.action) &&
-          this.hasRemainingApplications(candidate) &&
-          matchesRule(candidate, context),
-      );
-
-      if (!rule || !shouldApply(rule.action.probability)) {
-        await chrome.debugger.sendCommand({ tabId }, "Fetch.continueRequest", {
-          requestId: event.requestId,
-        });
+      const rule=this.feedback.select(this.rules,context,false,candidate=>this.hasRemainingApplications(candidate));
+      if(!rule||!shouldApply(rule.action.probability)){
+        if(rule)this.finishFeedback(token,rule,"skipped","probability");
+        await chrome.debugger.sendCommand({tabId},"Fetch.continueRequest",{requestId:event.requestId});
         return;
       }
+      selected=rule;
 
       if (rule.action.type === "error") {
         await chrome.debugger.sendCommand({ tabId }, "Fetch.fulfillRequest", {
@@ -523,6 +534,7 @@ export class ChromeNetworkAdapter {
         });
         if (this.session.isCurrent(token) && counts === this.applicationCounts) {
           this.recordApplication(rule);
+          this.finishFeedback(token,rule,"applied");
           this.recordFaultInjection(tabId, event, rule, rule.action.status);
         }
         return;
@@ -535,6 +547,7 @@ export class ChromeNetworkAdapter {
         });
         if (this.session.isCurrent(token) && counts === this.applicationCounts) {
           this.recordApplication(rule);
+          this.finishFeedback(token,rule,"applied");
           this.recordFaultInjection(tabId, event, rule);
         }
         return;
@@ -562,10 +575,12 @@ export class ChromeNetworkAdapter {
             })
             .then(() => {
               if (this.session.isCurrent(token) && applicationCounts === this.applicationCounts) {
+                this.finishFeedback(token,rule,"applied");
                 this.recordFaultInjection(tabId, event, rule);
               }
             })
             .catch((error) => {
+              this.finishFeedback(token,rule,"errors","command-failed");
               console.warn("FaultLab could not time out request", error);
               if (this.session.sameAttachment(token)) return this.continuePausedRequest(tabId, event, false);
             });
@@ -593,12 +608,8 @@ export class ChromeNetworkAdapter {
             .sendCommand({ tabId }, "Fetch.continueRequest", {
               requestId: event.requestId,
             })
-            .catch((error) =>
-              console.warn(
-                "FaultLab could not continue delayed request",
-                error,
-              ),
-            );
+            .then(()=>this.finishFeedback(token,rule,"applied"))
+            .catch((error)=>{this.finishFeedback(token,rule,"errors","command-failed");console.warn("FaultLab could not continue delayed request",error);});
         },
         Math.max(0, rule.action.delayMs),
       );
@@ -606,6 +617,7 @@ export class ChromeNetworkAdapter {
       this.recordFaultInjection(tabId, event, rule);
       this.pendingTimeouts.set(timeout, event.requestId);
     } catch (error) {
+      if(selected)this.finishFeedback(token,selected,"errors","command-failed");
       console.warn("FaultLab could not handle intercepted request", error);
       if (this.session.sameAttachment(token)) await this.continuePausedRequest(
         tabId, event, event.responseStatusCode != null,
@@ -621,22 +633,11 @@ export class ChromeNetworkAdapter {
   ): Promise<void> {
     const continueResponse = () =>
       this.continuePausedRequest(tabId, event, true);
-    const rule = this.rules.find(
-      (candidate) =>
-        isResponseAction(candidate.action) &&
-        (candidate.action.type === "sequence" || this.hasRemainingApplications(candidate)) &&
-        matchesRule(candidate, context),
-    );
-
-    if (
-      !rule ||
-      !isResponseAction(rule.action) ||
-      !shouldApply(rule.action.probability) ||
-      event.request.method === "HEAD" ||
-      [204, 205, 304].includes(event.responseStatusCode ?? 0)
-    ) {
-      await continueResponse();
-      return;
+    const rule=this.feedback.select(this.rules,context,true,candidate=>candidate.action.type==="sequence"||this.hasRemainingApplications(candidate));
+    if(!rule||!isResponseAction(rule.action)){await continueResponse();return;}
+    if(!shouldApply(rule.action.probability)){this.finishFeedback(token,rule,"skipped","probability");await continueResponse();return;}
+    if(event.request.method==="HEAD"||[204,205,304].includes(event.responseStatusCode??0)){
+      this.finishFeedback(token,rule,"skipped","no-body");await continueResponse();return;
     }
 
     const { action } = rule;
@@ -653,6 +654,7 @@ export class ChromeNetworkAdapter {
       this.responseQueues.set(rule.id, queue);
     }
     if (queue.pending >= MAX_PENDING_SEQUENCE_RESPONSES) {
+      this.finishFeedback(token,rule,"skipped","queue-full");
       await continueResponse();
       return;
     }
@@ -687,6 +689,7 @@ export class ChromeNetworkAdapter {
       !this.hasRemainingApplications(rule) ||
       (action.type === "sequence" && completed >= action.bodies.length)
     ) {
+      if(applicationCounts===this.applicationCounts)this.finishFeedback(token,rule,"skipped","limit");
       await continueResponse();
       return;
     }
@@ -702,6 +705,7 @@ export class ChromeNetworkAdapter {
         ? decodeBase64Utf8(result.body)
         : result.body;
     } catch (error) {
+      this.finishFeedback(token,rule,"errors","read-failed");
       console.warn("FaultLab could not read the response body", error);
       await continueResponse();
       return;
@@ -711,15 +715,19 @@ export class ChromeNetworkAdapter {
       new TextEncoder().encode(responseBody).byteLength >
       MAX_MUTATION_BODY_BYTES
     ) {
+      this.finishFeedback(token,rule,"skipped","body-too-large");
       console.warn("FaultLab skipped mutation for a response larger than 5 MB");
       await continueResponse();
       return;
     }
 
     if (!this.session.isCurrent(token) || applicationCounts !== this.applicationCounts || !this.hasRemainingApplications(rule)) {
+      if(applicationCounts===this.applicationCounts)this.finishFeedback(token,rule,"skipped","limit");
       await continueResponse();
       return;
     }
+
+    try{JSON.parse(responseBody);}catch{this.finishFeedback(token,rule,"skipped","invalid-json");await continueResponse();return;}
 
     for (const path of collectJsonPaths(responseBody)) {
       if (this.observedJsonPaths.size >= 2000) break;
@@ -730,6 +738,7 @@ export class ChromeNetworkAdapter {
       ? getSequenceReplacement(action, completed, responseBody)
       : applyJsonMutations(responseBody, action.mutations);
     if (mutatedBody === undefined || (action.type === "mutate" && mutatedBody === responseBody)) {
+      this.finishFeedback(token,rule,"skipped","unchanged");
       await continueResponse();
       return;
     }
@@ -745,12 +754,14 @@ export class ChromeNetworkAdapter {
       });
       if (this.session.isCurrent(token) && applicationCounts === this.applicationCounts) {
         if (action.type === "sequence") applicationCounts.set(rule.id, completed + 1);
+        this.finishFeedback(token,rule,"applied");
         this.recordFaultInjection(tabId, event, rule);
       }
     } catch (error) {
       if (action.type === "mutate" && rule.maxApplications !== undefined) {
         applicationCounts.set(rule.id, (applicationCounts.get(rule.id) ?? 1) - 1);
       }
+      this.finishFeedback(token,rule,"errors","fulfill-failed");
       console.warn("FaultLab could not fulfill the mutated response", error);
       await continueResponse();
     }

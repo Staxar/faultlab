@@ -283,3 +283,63 @@ test("[FL-008-03] visual rule preserves unrelated traffic and restoration withou
     expect(await visualFetch(target,"VisualProducts")).toEqual(original);
   });
 });
+
+const feedbackRule=(id:string,origin:string,name:string,value:string,maxApplications?:number)=>({id,name:id,enabled:true,matcher:{urlEndpoint:origin+"/api/"+name,methods:["GET"]},action:{type:"mutate",probability:1,mutations:[{op:"set",path:"/name",json:JSON.stringify(value)}]},...(maxApplications===undefined?{}:{maxApplications})});
+async function activateFeedback(panel:Page,target:Page,rules:ReturnType<typeof feedbackRule>[]){
+  const scenario={id:"feedback-scenario",name:"Feedback fixture",description:"",builtIn:false,rules};
+  await ok(panel,{type:"CREATE_SCENARIO",scenario});await target.bringToFront();
+  await ok(panel,{type:"ACTIVATE_SCENARIO",scenarioId:scenario.id});
+  await expect(panel.getByRole("region",{name:"Rule feedback"})).toBeVisible();
+  return scenario;
+}
+async function assertCounts(panel:Page,id:string,counts:number[]){
+  const row=panel.getByRole("article",{name:"Feedback for "+id});
+  await expect(row).toBeVisible();
+  for(const [index,label] of ["Matched","Applied","Skipped","Errors"].entries())await expect(row.getByLabel(label,{exact:true})).toHaveText(String(counts[index]));
+  return row;
+}
+test("[FL-009-02] real response outcomes agree with visible counters, including failed fulfillment and limit",async()=>{
+  await fixture(async(panel,target,worker,origin,calls)=>{
+    const scenario=await activateFeedback(panel,target,[feedbackRule("noop",origin,"noop","noop"),feedbackRule("change",origin,"change","changed",1),feedbackRule("invalid",origin,"invalid","changed")]);
+    expect(JSON.parse((await fetchBody(target,"noop")).body).name).toBe("noop");
+    expect((await fetchBody(target,"invalid")).body).toBe("{");
+    // Inject only a one-shot transport failure at the debugger boundary. The
+    // real paused response is continued by FaultLab and observed by Chromium.
+    await worker.evaluate(()=>{
+      const original=chrome.debugger.sendCommand.bind(chrome.debugger);let rejectNext=true;
+      chrome.debugger.sendCommand=((...args:Parameters<typeof chrome.debugger.sendCommand>)=>{
+        if(rejectNext&&args[1]==="Fetch.fulfillRequest"){rejectNext=false;return Promise.reject(Error("Synthetic fulfillment failure"));}
+        return original(...args);
+      }) as typeof chrome.debugger.sendCommand;
+    });
+    expect(JSON.parse((await fetchBody(target,"change")).body).name).toBe("change");
+    expect(JSON.parse((await fetchBody(target,"change")).body).name).toBe("changed");
+    expect(JSON.parse((await fetchBody(target,"change")).body).name).toBe("change");
+    await expect(await assertCounts(panel,"noop",[1,0,1,0])).toContainText("Unchanged response: 1");
+    await expect(await assertCounts(panel,"invalid",[1,0,1,0])).toContainText("Invalid JSON: 1");
+    const row=await assertCounts(panel,"change",[3,1,1,1]);
+    await expect(row).toContainText("Response fulfillment failed: 1");
+    await expect(row).toContainText("Application limit exhausted: 1");
+    const snapshot=await ok(panel,{type:"GET_RULE_FEEDBACK"});
+    expect(JSON.stringify(snapshot)).not.toContain(secret);
+    expect(JSON.stringify(snapshot)).not.toContain(origin);
+    expect(JSON.stringify(await worker.evaluate(async()=>await chrome.storage.local.get("faultlab.runtime")))).not.toContain('"matched"');
+    expect(calls).toEqual(["noop","invalid","change","change","change"]);
+    await ok(panel,{type:"DEACTIVATE_SCENARIO"});
+    await expect(panel.getByRole("region",{name:"Rule feedback"})).toHaveCount(0);
+    await target.bringToFront();await ok(panel,{type:"ACTIVATE_SCENARIO",scenarioId:scenario.id});
+    await assertCounts(panel,"change",[0,0,0,0]);
+    expect(JSON.parse((await fetchBody(target,"change")).body).name).toBe("changed");
+    await assertCounts(panel,"change",[1,1,0,0]);
+  });
+});
+test("[FL-009-03] warns about overlapping rules while preserving first eligible response action",async()=>{
+  await fixture(async(panel,target,_worker,origin,calls)=>{
+    await activateFeedback(panel,target,[feedbackRule("first",origin,"overlap","first"),feedbackRule("second",origin,"overlap","second")]);
+    await expect(panel.getByText("Potential overlap:",{exact:false})).toBeVisible();
+    expect(JSON.parse((await fetchBody(target,"overlap")).body).name).toBe("first");
+    await assertCounts(panel,"first",[1,1,0,0]);
+    await expect(await assertCounts(panel,"second",[1,0,1,0])).toContainText("Earlier matching rule selected: 1");
+    expect(calls).toEqual(["overlap"]);
+  });
+});
