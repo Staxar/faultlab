@@ -2,7 +2,11 @@
 
 All notable FaultLab changes are documented here.
 
-## Unreleased
+## Unreleased — 0.3.0 candidate
+
+- Passive API Explorer, session-scoped opt-in response samples, typed JSON tree, visual response overrides and per-rule feedback.
+- Visible observed endpoint, operation and JSON Pointer dropdowns alongside manual inputs; improved keyboard focus and release version display.
+- Compatibility with scenario formats 1–3; local privacy guidance and real Chromium regression suite.
 
 - Serve ordered JSON response bodies for matching requests, with upstream responses restored after the sequence ends.
 - Copy editable starter recipes for checkout retry, empty catalogs, out-of-stock products and polling.

@@ -106,3 +106,6 @@ For exact visual matchers the adapter correlates Network metadata with Fetch pau
 
 ### FL-009 rule feedback
 Session-local aggregate counts and fixed reason codes, no response values or request URLs. The adapter records matches at each action's interception stage, skipped rules (including earlier eligible rule and limit), and applied only after successful CDP operation; throttle is configuration-level. Sequence steps still advance after successful fulfillment even if replacement equals original. The snapshot uses a separate extension-page-only runtime message and never enters persisted state or reports. Potential overlap is conservative and does not change precedence; only first 20 pairs are reported. Counts reset on activation/configuration changes/detach, not recording or monitor toggles. Up to 500 rule rows.
+
+### FL-010 release stabilization
+Scenario-file parsing and minimum-format serialization are shared and preserve versions 1–3. The UI displays the manifest version, and observed choices remain separate from editable manual inputs. Selecting an observed endpoint uses exact matching. No new permissions or persistence.

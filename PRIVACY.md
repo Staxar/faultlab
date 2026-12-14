@@ -1,6 +1,6 @@
 # FaultLab Privacy Policy
 
-Last updated: 2026-12-10
+Last updated: 2026-12-14
 
 FaultLab is a Chrome extension for testing web applications with controlled network and JSON failure
 injection. FaultLab is local-first: it does not require an account, does not operate a FaultLab backend,
@@ -34,6 +34,8 @@ You can clear recorder data, detected issues, notes, and screenshots from the Si
 extension removes its local storage.
 
 Response samples are held in memory only, limited to 256 KiB per sample, 4 MiB of sample data and 100 entries. They are cleared on navigation, stop, detach, explicit clear or worker restart; capture is off by default. They are not included in automatic reports or scenario exports. The displayed preview may contain sensitive values; review before manually copying or authoring a replacement. Chromium can buffer network data internally; limits apply to FaultLab's retained samples, not total browser heap.
+
+Rule feedback contains session-local aggregate counters and fixed reason codes, not request bodies or URLs; it is not persisted. Explicitly authored replacement values are scenario configuration and can be saved or exported. Avoid copying secrets into replacements.
 
 ## Permissions
 
