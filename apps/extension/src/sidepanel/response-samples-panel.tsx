@@ -44,7 +44,7 @@ export function ResponseSamplesPanel({request,send,onDraft}:{request?:RecordedRe
   };
   return <section aria-label="Response samples" className="response-samples">
     <h3>Response samples</h3>
-    <p className="field-hint">Optional: capture JSON from this tab in memory only. Responses may contain sensitive data. Cleared on navigation, stop or clear; never included in automatic exports.</p>
+    <p className="field-hint">Off by default. Enable response capture, then repeat an API request in the selected tab. JSON stays in memory only. Responses may contain sensitive data. Cleared on navigation, stop or clear; never included in automatic exports.</p>
     <button type="button" className="secondary" disabled={busy} onClick={()=>void change({type:"SET_SAMPLE_CAPTURE",enabled:!enabled})}>{enabled?"Disable response capture":"Enable response capture"}</button>
     {enabled&&<>
       <button type="button" className="secondary" disabled={busy} onClick={()=>void change({type:"CLEAR_RESPONSE_SAMPLES"})}>Clear response samples</button>

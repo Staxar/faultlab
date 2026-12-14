@@ -1,4 +1,5 @@
 import React from "react";
+import manifest from "../../manifest.json";
 import type { RuntimeMessage, RuntimeState } from "@faultlab/core";
 import { NAV_ITEMS, workspaceStatus, type View } from "./workspace-state";
 
@@ -12,7 +13,7 @@ export function WorkspaceShell({state,loading,view,onView,onAction}:{state:Runti
   const status=workspaceStatus(state,loading);
   return <div className="workspace-shell">
     <header className="app-header">
-      <div className="workspace-brand"><span className="brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">{paths.Scenarios}</svg></span><div><h1>FaultLab</h1><p>Developer workspace</p></div></div>
+      <div className="workspace-brand"><span className="brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">{paths.Scenarios}</svg></span><div><h1>FaultLab</h1><p>Developer workspace · <span aria-label="Build version">v{manifest.version}</span></p></div></div>
       <button className={state.enabled?"power on":"power"} type="button" aria-label="Enable interception" aria-pressed={state.enabled} disabled={loading} onClick={()=>onAction({type:"SET_ENABLED",enabled:!state.enabled})}>{state.enabled?"On":"Off"}</button>
     </header>
     <div className="session-strip" aria-label="Session controls">
