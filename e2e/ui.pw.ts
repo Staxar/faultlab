@@ -323,7 +323,7 @@ test("[FL-010-02] release workspace flows, explicit observed choices and manual 
     await page.getByLabel("GraphQL operation",{exact:true}).fill("ManualOperation");
     await page.getByLabel("Choose observed JSON Pointer 1",{exact:true}).selectOption("/items");
     await expect(page.getByLabel("JSON Pointer 1",{exact:true})).toHaveValue("/items");
-    await page.getByLabel("JSON Pointer 1",{exact:true})).fill("/stock");
+    await page.getByLabel("JSON Pointer 1",{exact:true}).fill("/stock");
     await page.getByLabel("Scenario name").fill("Release recipe "+width);
     await page.getByLabel("Replacement JSON").fill("{");
     await page.getByRole("button",{name:"Save changes",exact:true}).click();
