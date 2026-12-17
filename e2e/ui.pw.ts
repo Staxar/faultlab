@@ -61,7 +61,7 @@ test('creates an override from the recorder and previews JSON before saving', as
   await expect(page.getByLabel('Request endpoint')).toHaveValue('https://demo.local/api/cart');
   await page.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText('Enter valid replacement JSON');
-  await page.getByLabel('JSON Pointer 1').fill('/availability');
+  await page.getByLabel('JSON Pointer 1', { exact: true }).fill('/availability');
   await page.getByLabel('Replacement JSON').fill('false');
   await page.getByText('Preview before and after').click();
   await page.getByLabel('Sample response (before)').fill('{"id":42}');

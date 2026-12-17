@@ -1156,6 +1156,7 @@ function App() {
                 <label>
                   URL match
                   <select
+                    aria-label="URL match"
                     value={rule.matcher.urlEndpoint === undefined ? "substring" : "exact"}
                     onChange={(event) => {
                       const exact = event.target.value === "exact";
@@ -1173,6 +1174,8 @@ function App() {
                 <label>
                   Request endpoint
                   <input
+                    aria-label="Request endpoint"
+                    aria-describedby={rule.matcher.urlEndpoint !== undefined ? `endpoint-hint-${ruleIndex}` : undefined}
                     value={rule.matcher.urlEndpoint ?? rule.matcher.urlIncludes ?? ""}
                     placeholder={rule.matcher.urlEndpoint === undefined
                       ? "Any endpoint"
@@ -1188,13 +1191,15 @@ function App() {
                     }}
                   />
                   {rule.matcher.urlEndpoint !== undefined && (
-                    <span className="field-hint">Matches the scheme, host, port and path. Query parameters may vary.</span>
+                    <span className="field-hint" id={`endpoint-hint-${ruleIndex}`}>Matches the scheme, host, port and path. Query parameters may vary.</span>
                   )}
                 </label>
                 <ObservedChoice label="Choose observed endpoint" options={urlOptions.map(url=>normalizeHttpEndpoint(url)).filter((url):url is string=>Boolean(url))} onChoose={url=>updateMatcher(ruleIndex,matcher=>({...matcher,urlIncludes:undefined,urlEndpoint:url}))}/>
                 <label>
                   GraphQL operation
                   <input
+                    aria-label="GraphQL operation"
+                    aria-describedby={`operation-hint-${ruleIndex}`}
                     value={rule.matcher.graphqlOperationName ?? ""}
                     placeholder="Any operation"
                     maxLength={100}
@@ -1205,7 +1210,7 @@ function App() {
                       }))
                     }
                   />
-                  <span className="field-hint">
+                  <span className="field-hint" id={`operation-hint-${ruleIndex}`}>
                     Observe requests in Explorer, then select an operation or enter it manually.
                   </span>
                 </label>

@@ -30,6 +30,7 @@ async function getState(): Promise<RuntimeState> {
       storedState.errorMonitor.issues,
       storedState.errorMonitor.injections,
     );
+    await networkAdapter.verifyAttachment();
     if (networkAdapter.attachedTabId === null && (storedState.enabled || storedState.recorder.active || storedState.errorMonitor.active)) {
       storedState = idleState(storedState);
     }

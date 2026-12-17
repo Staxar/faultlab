@@ -153,6 +153,26 @@ export class ChromeNetworkAdapter {
     return operation;
   }
 
+  // onDetach is not emitted for every explicit detach initiated by this extension.
+  // Probe our own CDP session, not getTargets() (another debugger can be attached).
+  async verifyAttachment(): Promise<void> {
+    const operation = this.operation.then(async () => {
+      const tabId = this.attachedTabId;
+      if (tabId === null) return;
+      const token = this.session.token(tabId);
+      try {
+        await chrome.debugger.sendCommand({ tabId }, "Runtime.getHeapUsage");
+      } catch {
+        if (this.session.sameAttachment(token)) await this.stopNow();
+      }
+    });
+    this.operation = operation.then(
+      () => undefined,
+      () => undefined,
+    );
+    return operation;
+  }
+
   async stop(): Promise<void> {
     const operation = this.operation.then(() => this.stopNow());
     this.operation = operation.then(
