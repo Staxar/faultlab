@@ -160,6 +160,7 @@ export class ChromeNetworkAdapter {
       const tabId = this.attachedTabId;
       if (tabId === null) return;
       const token = this.session.token(tabId);
+      if (!token) return;
       try {
         await chrome.debugger.sendCommand({ tabId }, "Runtime.getHeapUsage");
       } catch {
