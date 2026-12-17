@@ -343,3 +343,36 @@ test("[FL-009-03] warns about overlapping rules while preserving first eligible 
     expect(calls).toEqual(["overlap"]);
   });
 });
+
+test("[FL-010-03] recovers from external debugger detach and reauthors a real visual override",async({},info)=>{
+  await fixture(async(panel,target,_worker,origin,calls)=>{
+    expect(await panel.evaluate(()=>chrome.runtime.getManifest().version)).toBe("0.3.0");
+    await expect(panel.getByLabel("Build version")).toHaveText("v0.3.0");
+    await ok(panel,{type:"START_RECORDING"});
+    await ok(panel,{type:"SET_SAMPLE_CAPTURE",enabled:true});
+    const before=await fetchBody(target,"recovery");
+    const id=await requestId(panel,origin,"recovery");
+    await expect.poll(()=>sample(panel,id)).toMatchObject({state:"available"});
+    await panel.evaluate(async origin=>{
+      const tab=(await chrome.tabs.query({})).find(t=>t.url===origin+"/");
+      if(tab?.id==null)throw Error("Missing target");
+      await chrome.debugger.detach({tabId:tab.id});
+    },origin);
+    await expect.poll(async()=> (await ok(panel,{type:"GET_STATE"})).state.recorder.active).toBe(false);
+    await expect.poll(async()=> (await ok(panel,{type:"GET_SAMPLE_STATUS"})).sampleCaptureEnabled).toBe(false);
+    await expect.poll(()=>sample(panel,id)).toMatchObject({state:"unavailable"});
+    expect(await fetchBody(target,"recovery")).toEqual(before);
+    await expect(panel.getByRole("button",{name:"Start recording",exact:true})).toBeVisible();
+    const original=await authorVisual(panel,target,origin);
+    expect((await visualFetch(target,"VisualProducts")).body.data.items[0].stock).toBe(0);
+    for(const width of [320,480,960]){
+      await panel.setViewportSize({width,height:900});
+      await expect.poll(()=>panel.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+      await panel.screenshot({path:info.outputPath("release-real-"+width+".png"),fullPage:true});
+    }
+    await panel.getByRole("button",{name:"Stop scenario",exact:true}).click();
+    expect(await visualFetch(target,"VisualProducts")).toEqual(original);
+    await ok(panel,{type:"STOP_RECORDING"});
+    expect(calls).toEqual(["recovery","recovery","VisualProducts","VisualProducts","VisualProducts"]);
+  });
+});

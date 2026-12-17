@@ -42,6 +42,8 @@ pnpm typecheck
 
 ## Current Status
 
+The 0.3.0 candidate is under validation and has not been published. The primary workflow is Explorer → optional response capture → inspect JSON → Modify selected field → preview → save and activate → verify Rule feedback. See the [user guide](docs/USER_GUIDE.md).
+
 The first public release was `0.1.0`. Version `0.2.0` added local custom scenario CRUD, per-request application limits, broad-matcher confirmation, a bounded request timeout action, a network recorder with a local journey timeline, local error detection, Error Observatory findings, investigation notes, screenshots, and local Markdown/PDF export. Version `0.2.1` fixes screenshot capture fallback and runtime session cleanup. Non-JSON or unreadable responses pass through unchanged.
 
 Custom scenario CRUD is available in the development branch after `0.1.0`: create, edit, persist, and delete local scenarios with one or more rules. Multi-tab orchestration, richer redaction, and advanced Error Observatory analysis remain planned for future updates.
@@ -76,7 +78,7 @@ values. Review these fields before sharing.
 
 ## Release
 
-The current development version is not yet tagged. See [CHANGELOG.md](CHANGELOG.md) for the `0.2.1` scope and [docs/releasing.md](docs/releasing.md) for the release checklist and Chrome Web Store publication steps.
+The 0.3.0 candidate is not yet tagged or published. See [CHANGELOG.md](CHANGELOG.md) for the `0.2.1` scope and [docs/releasing.md](docs/releasing.md) for the release checklist and Chrome Web Store publication steps.
 
 ## Project delivery
 

@@ -21,7 +21,8 @@ import type {
   RuntimeState,
   Scenario,
 } from "@faultlab/core";
-import { isScenarioPayload } from "../shared/scenario-contract";
+import { parseScenarioFile,serializeScenarioFile,MAX_SCENARIO_FILE_BYTES } from "../shared/scenario-file";
+import { ObservedChoice } from "./observed-choice";
 import { scenarioRecipes } from "./scenario-recipes";
 import { RuleFeedbackPanel } from "./rule-feedback-panel";
 import { WorkspaceShell } from "./workspace-shell";
@@ -44,11 +45,6 @@ const empty: RuntimeState = {
     notes: [],
   },
 };
-const SCENARIO_FILE_FORMAT = "faultlab-scenario";
-const SCENARIO_FILE_VERSION = 1;
-const SCENARIO_FILE_ENDPOINT_VERSION = 2;
-const SCENARIO_FILE_SEQUENCE_VERSION = 3;
-const MAX_SCENARIO_FILE_BYTES = 512 * 1024;
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 const RESOURCE_TYPES = ["fetch", "xhr", "document", "script", "image"];
 const STATUS_CODES = [401, 403, 404, 408, 429, 500, 502, 503, 504] as const;
@@ -276,9 +272,10 @@ function downloadFile(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
-function EditorDialog({ children, onCancel }: {
+function EditorDialog({ children, onCancel, error }: {
   children: React.ReactNode;
   onCancel: () => void;
+  error?: string | null;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -286,6 +283,7 @@ function EditorDialog({ children, onCancel }: {
     dialog?.showModal();
     return () => dialog?.close();
   }, []);
+  useEffect(()=>{if(error)ref.current?.querySelector<HTMLElement>(".error[role=alert]")?.focus();},[error]);
   return (
     <dialog
       ref={ref}
@@ -626,30 +624,8 @@ function App() {
       if (file.size > MAX_SCENARIO_FILE_BYTES) {
         throw new Error("Scenario files must be at most 512 KB");
       }
-      const payload = JSON.parse(await file.text()) as {
-        format?: unknown;
-        version?: unknown;
-        scenario?: unknown;
-      } | null;
-      if (
-        payload?.format !== SCENARIO_FILE_FORMAT ||
-        (payload.version !== SCENARIO_FILE_VERSION &&
-          payload.version !== SCENARIO_FILE_ENDPOINT_VERSION &&
-          payload.version !== SCENARIO_FILE_SEQUENCE_VERSION)
-      ) {
-        throw new Error("Choose a supported FaultLab scenario file");
-      }
-      if (!isScenarioPayload(payload.scenario)) {
-        throw new Error("The scenario file contains invalid settings");
-      }
-      const { name, description, rules } = payload.scenario;
-      setDraft((current) => current ?? {
-        id: `custom-${crypto.randomUUID()}`,
-        name,
-        description,
-        rules,
-        builtIn: false,
-      });
+      const imported=parseScenarioFile(await file.text(),`custom-${crypto.randomUUID()}`);
+      setDraft(current=>current??imported);
     } catch (error) {
       setError(error instanceof SyntaxError
         ? "The scenario file must contain valid JSON"
@@ -663,18 +639,7 @@ function App() {
       setError(draftError);
       return;
     }
-    let version = SCENARIO_FILE_VERSION;
-    if (draft.rules.some(({ matcher }) => matcher.urlEndpoint !== undefined)) {
-      version = SCENARIO_FILE_ENDPOINT_VERSION;
-    }
-    if (draft.rules.some(({ action }) => action.type === "sequence")) {
-      version = SCENARIO_FILE_SEQUENCE_VERSION;
-    }
-    const blob = new Blob([JSON.stringify({
-      format: SCENARIO_FILE_FORMAT,
-      version,
-      scenario: draft,
-    }, null, 2)], { type: "application/json" });
+    const blob=new Blob([serializeScenarioFile(draft)],{type:"application/json"});
     if (blob.size > MAX_SCENARIO_FILE_BYTES) {
       setError("Scenario files must be at most 512 KB");
       return;
@@ -1056,7 +1021,7 @@ function App() {
         ))}
       </section>
       {draft && (
-        <EditorDialog onCancel={() => setDraft(null)}>
+        <EditorDialog onCancel={() => setDraft(null)} error={error}>
           <form
             className="editor"
             onSubmit={(event) => {
@@ -1191,6 +1156,7 @@ function App() {
                 <label>
                   URL match
                   <select
+                    aria-label="URL match"
                     value={rule.matcher.urlEndpoint === undefined ? "substring" : "exact"}
                     onChange={(event) => {
                       const exact = event.target.value === "exact";
@@ -1208,8 +1174,9 @@ function App() {
                 <label>
                   Request endpoint
                   <input
+                    aria-label="Request endpoint"
+                    aria-describedby={rule.matcher.urlEndpoint !== undefined ? `endpoint-hint-${ruleIndex}` : undefined}
                     value={rule.matcher.urlEndpoint ?? rule.matcher.urlIncludes ?? ""}
-                    list={`request-endpoints-${ruleIndex}`}
                     placeholder={rule.matcher.urlEndpoint === undefined
                       ? "Any endpoint"
                       : "https://example.test/api/items"}
@@ -1223,18 +1190,17 @@ function App() {
                       );
                     }}
                   />
-                  <datalist id={`request-endpoints-${ruleIndex}`}>
-                    {urlOptions.map((url) => <option key={url} value={url} />)}
-                  </datalist>
                   {rule.matcher.urlEndpoint !== undefined && (
-                    <span className="field-hint">Matches the scheme, host, port and path. Query parameters may vary.</span>
+                    <span className="field-hint" id={`endpoint-hint-${ruleIndex}`}>Matches the scheme, host, port and path. Query parameters may vary.</span>
                   )}
                 </label>
+                <ObservedChoice label="Choose observed endpoint" options={urlOptions.map(url=>normalizeHttpEndpoint(url)).filter((url):url is string=>Boolean(url))} onChoose={url=>updateMatcher(ruleIndex,matcher=>({...matcher,urlIncludes:undefined,urlEndpoint:url}))}/>
                 <label>
                   GraphQL operation
                   <input
+                    aria-label="GraphQL operation"
+                    aria-describedby={`operation-hint-${ruleIndex}`}
                     value={rule.matcher.graphqlOperationName ?? ""}
-                    list={`graphql-operations-${ruleIndex}`}
                     placeholder="Any operation"
                     maxLength={100}
                     onChange={(event) =>
@@ -1244,16 +1210,11 @@ function App() {
                       }))
                     }
                   />
-                  <datalist id={`graphql-operations-${ruleIndex}`}>
-                    {operationOptions.map((operation) => (
-                      <option key={operation} value={operation} />
-                    ))}
-                  </datalist>
-                  <span className="field-hint">
-                    Refresh the page after activating the scenario to discover
-                    operations and JSON fields.
+                  <span className="field-hint" id={`operation-hint-${ruleIndex}`}>
+                    Observe requests in Explorer, then select an operation or enter it manually.
                   </span>
                 </label>
+                <ObservedChoice label="Choose observed operation" options={operationOptions} onChoose={value=>updateMatcher(ruleIndex,matcher=>({...matcher,graphqlOperationName:value}))}/>
                 <div className="choice-group">
                   <span>Methods</span>
                   <div className="choices">
@@ -1513,9 +1474,6 @@ function App() {
                 {rule.action.type === "mutate" && (
                   <div className="mutation-list">
                     <span>Response operations</span>
-                    <datalist id={`json-paths-${ruleIndex}`}>
-                      {jsonPathOptions.map((path) => <option key={path} value={path} />)}
-                    </datalist>
                     {rule.action.mutations.map((mutation, mutationIndex) => (
                       <div
                         className="mutation-row"
@@ -1557,7 +1515,6 @@ function App() {
                         </select>
                         <input
                           aria-label={`JSON Pointer ${mutationIndex + 1}`}
-                          list={`json-paths-${ruleIndex}`}
                           maxLength={2048}
                           placeholder="Whole response"
                           value={mutation.path}
@@ -1580,6 +1537,7 @@ function App() {
                             )
                           }
                         />
+                        <ObservedChoice label={`Choose observed JSON Pointer ${mutationIndex+1}`} options={jsonPathOptions} onChoose={path=>updateAction(ruleIndex,action=>action.type==="mutate"?{...action,mutations:action.mutations.map((item,index)=>index===mutationIndex?{...item,path}:item)}:action)}/>
                         {mutation.op === "set" && (
                           <label className="replacement-json">
                             Replacement JSON
@@ -1699,7 +1657,7 @@ function App() {
                 + Add rule
               </button>
             )}
-            {error && <p className="error" role="alert">{error}</p>}
+            {error && <p className="error" role="alert" tabIndex={-1}>{error}</p>}
             <div className="editor-actions">
               {draft.builtIn && (
                 <button

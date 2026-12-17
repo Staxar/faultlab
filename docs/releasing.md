@@ -1,8 +1,6 @@
 # Releasing FaultLab
 
-This document describes the first `0.1.0` release and the process for future updates. The current
-development version is `0.2.0`, including the current scenario, timeout, recorder, error-monitoring, Error
-Observatory, investigation notes, and local export slices.
+This document preserves the historical release process. The 0.3.0 candidate adds passive capture, Explorer, visual overrides and rule feedback. It is not published; tagging and store submission require owner approval.
 
 ## Release policy
 
@@ -42,8 +40,7 @@ From the repository root:
 
 ```bash
 pnpm install
-pnpm typecheck
-pnpm test
+pnpm validate:iteration
 pnpm build
 git diff --check
 ```

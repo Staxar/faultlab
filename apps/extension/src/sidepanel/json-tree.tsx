@@ -99,7 +99,7 @@ export function JsonTree({body,request,onDraft}:{body:string;request?:RecordedRe
     <div className="json-selection">
       <strong>Selected JSON Pointer</strong>
       {pointer===null?<p role="status">This field has an ambiguous or unsafe override path.</p>:<code aria-label="Selected JSON Pointer">{pointer===""?"(root)":pointer}</code>}
-      {exact!==null&&generalized!==null&&exact!==generalized&&<label><input type="checkbox" checked={wildcard} onChange={e=>{setWildcard(e.target.checked);setNotice("");setEditing(false);}}/> All matching array items</label>}
+      {exact!==null&&generalized!==null&&exact!==generalized&&<label className="wildcard-choice"><input type="checkbox" checked={wildcard} onChange={e=>{setWildcard(e.target.checked);setNotice("");setEditing(false);}}/> All matching array items</label>}
       <button type="button" className="secondary" disabled={pointer===null} onClick={async()=>{if(pointer===null)return;try{await navigator.clipboard.writeText(pointer);setNotice("Path copied");}catch{setNotice("Clipboard unavailable; select and copy the path manually.");}}}>Copy path</button>
       {request&&<button type="button" className="primary" disabled={pointer===null} onClick={()=>setEditing(v=>!v)}>{editing?"Cancel visual edit":"Modify selected field"}</button>}
       {notice&&<p role="status">{notice}</p>}

@@ -52,7 +52,7 @@ export function RecorderPanel({recorder,visible,loading,selectedRecordings,hasSe
           </button>
         </div>
         {recorder.requests.length === 0 && (
-          <p className="empty-state">Start recording and exercise your app to collect requests from the selected tab.</p>
+          <div><p className="empty-state">Start recording and exercise your app to collect requests from the selected tab.</p><p className="explorer-onboarding">To change an actual response: start recording, enable optional response capture, repeat an API request, inspect a field and choose Modify selected field. Recording alone does not inject faults.</p></div>
         )}
         {recorder.requests.length > 0 && (
           <>

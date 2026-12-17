@@ -20,7 +20,9 @@ FL-007 accepted: [PR #32](https://github.com/Staxar/faultlab/pull/32), merge `23
 
 FL-008 accepted: [PR #33](https://github.com/Staxar/faultlab/pull/33), merge `092cb698174b1367764213845e67fe9dd6421312`, [master CI](https://github.com/Staxar/faultlab/actions/runs/49030269806). 33 Vitest, 27 Playwright, 7 validator tests. Real GraphQL visual override and restoration verified; only authored replacement saved.
 
-FL-009 active: session-local per-rule feedback, matching and confirmed browser outcomes separated, bounded reason codes, potential overlap warning, reset per activation. Actual first eligible rule selection preserved. Exact-head tests pending.
+FL-009 accepted: [PR #34](https://github.com/Staxar/faultlab/pull/34), merge `72f819372413da9c3672436008d92620a75404dc`, [master CI](https://github.com/Staxar/faultlab/actions/runs/49036999401). 34 Vitest, 29 Playwright, 7 validator tests; exact response and failure counters verified.
+
+FL-010 active: 0.3.0 candidate versions, explicit observed dropdowns and manual inputs, onboarding, validation focus, format compatibility and real detach/recovery test. Exact-head CI and 320/480/960 screenshot review pending. Manual human timing target unverified. No publication.
 
 ## Data Overrides 2.0
 
