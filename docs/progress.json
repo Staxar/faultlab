@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "active": "FL-010",
+  "active": "FL-011",
   "completed": [
     {
       "id": "FL-000",
@@ -61,6 +61,12 @@
       "sha": "72f819372413da9c3672436008d92620a75404dc",
       "ci": "https://github.com/Staxar/faultlab/actions/runs/49036999401",
       "review": "PR #34 reviewed; exact-head CI and security passed (34 Vitest, 29 Playwright, 7 validator tests); post-merge master CI passed."
+    },
+    {
+      "id": "FL-010",
+      "sha": "0440f6d142516bcadeef3110aaa0f060ce66ac3c",
+      "ci": "https://github.com/Staxar/faultlab/actions/runs/50005876185",
+      "review": "PR #35 exact-head quality/security and post-merge CI passed; 35 Vitest, 31 Playwright, 7 validator tests, 33 acceptance checks. 12 artifacts at 320/480/960 reviewed in comment 7799355491. Human timing target unmeasured, not claimed; no publication. Subsequent security PR #36 and master CI 50006831290 passed."
     }
   ]
 }

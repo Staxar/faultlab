@@ -1,7 +1,7 @@
 import {test,expect,chromium,type Page,type Worker} from "@playwright/test";
 import {createServer} from "node:http";
 import path from "node:path";
-import type {RecordedRequest} from "../packages/core/src/index";
+import type {RecordedRequest,Scenario,FaultRule} from "../packages/core/src/index";
 
 const secret="synthetic-response-sentinel";
 async function fixture(run:(panel:Page,target:Page,worker:Worker,origin:string,calls:string[])=>Promise<void>){
@@ -374,5 +374,89 @@ test("[FL-010-03] recovers from external debugger detach and reauthors a real vi
     expect(await visualFetch(target,"VisualProducts")).toEqual(original);
     await ok(panel,{type:"STOP_RECORDING"});
     expect(calls).toEqual(["recovery","recovery","VisualProducts","VisualProducts","VisualProducts"]);
+  });
+});
+
+test("[FL-011-02] composes independent saved rules and preserves real active session until explicit activation",async({},info)=>{
+  test.setTimeout(60000);
+  await fixture(async(panel,target,_worker,origin,calls)=>{
+    const rule=(id:string,name:string,endpoint:string,value:string,maxApplications?:number):FaultRule=>({
+      id,name,enabled:true,matcher:{urlEndpoint:origin+"/api/"+endpoint,methods:["GET"]},
+      action:{type:"mutate",probability:1,mutations:[{op:"set",path:"/name",json:JSON.stringify(value)}]},
+      ...(maxApplications===undefined?{}:{maxApplications}),
+    });
+    const first:Scenario={id:"source-a",name:"Source A",description:"Original A",builtIn:false,rules:[
+      rule("shared","First priority","compose-a","source-a",2),
+      rule("excluded","Excluded rule","compose-excluded","excluded"),
+    ]};
+    const second:Scenario={id:"source-b",name:"Source B",description:"Original B",builtIn:false,rules:[
+      rule("shared","Second priority","compose-a","source-b"),
+      rule("different","Independent endpoint","compose-b","another"),
+    ]};
+    const scenarios=async()=>((await ok(panel,{type:"GET_STATE"})).state.scenarios as Scenario[]);
+    const checkOriginals=async()=>expect((await scenarios()).filter(s=>s.id===first.id||s.id===second.id)).toEqual([first,second]);
+    const response=async(name:string)=>JSON.parse((await fetchBody(target,name)).body).name;
+    await ok(panel,{type:"CREATE_SCENARIO",scenario:first});
+    await ok(panel,{type:"CREATE_SCENARIO",scenario:second});
+    await target.bringToFront();
+    await ok(panel,{type:"ACTIVATE_SCENARIO",scenarioId:first.id});
+    expect(await response("compose-a")).toBe("source-a");
+    await panel.getByRole("button",{name:"Overrides",exact:true}).click();
+    await expect(panel.getByRole("button",{name:"Configure Source A"})).toBeVisible();
+    const open=()=>panel.getByRole("button",{name:"Compose scenario",exact:true}).click();
+    const dialog=panel.getByRole("dialog");
+    await open();
+    await expect(dialog.getByRole("button",{name:"Review composed scenario"})).toBeDisabled();
+    await dialog.getByRole("button",{name:"Duplicate Source A",exact:true}).click();
+    await expect(dialog.getByLabel("Scenario name")).toHaveValue("Source A (copy)");
+    await expect(dialog.getByLabel("Rule name")).toHaveCount(2);
+    await dialog.getByRole("button",{name:"Cancel",exact:true}).click();
+    await expect(dialog).toHaveCount(0);
+    expect((await scenarios()).some(s=>s.name==="Source A (copy)")).toBe(false);
+    await open();
+    // Select B first; the stored source order must still give A precedence.
+    await dialog.getByRole("button",{name:"Select all from Source B",exact:true}).click();
+    await dialog.getByRole("checkbox",{name:"Source A: First priority",exact:true}).check();
+    await expect(dialog.getByRole("checkbox",{name:"Source A: Excluded rule",exact:true})).not.toBeChecked();
+    const order=dialog.getByRole("region",{name:"Selected rule order"});
+    await expect(order.getByRole("listitem")).toHaveText(["Source A · First priority","Source B · Second priority","Source B · Independent endpoint"]);
+    await expect(dialog.getByRole("region",{name:"Potential rule conflicts"})).toContainText("First priority → Second priority");
+    for(const width of [320,480,960]){
+      await panel.setViewportSize({width,height:900});
+      await order.scrollIntoViewIfNeeded();
+      await expect.poll(()=>dialog.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+      await expect.poll(()=>panel.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+      await panel.screenshot({path:info.outputPath("composition-"+width+".png")});
+    }
+    await dialog.getByRole("button",{name:"Review composed scenario",exact:true}).click();
+    await expect(dialog.getByLabel("Scenario name")).toHaveValue("Composed scenario");
+    await expect(dialog.getByLabel("Rule name")).toHaveCount(3);
+    await dialog.getByLabel("Scenario name").fill("Independent composition");
+    await dialog.getByLabel("Replacement JSON").first().fill('"copy-a"');
+    await dialog.getByRole("button",{name:"Save changes",exact:true}).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(panel.getByText("Active · Source A",{exact:true})).toBeVisible();
+    await checkOriginals();
+    const saved=(await scenarios()).find(s=>s.name==="Independent composition")!;
+    expect(saved).toBeTruthy();
+    expect(saved.rules.map(r=>r.name)).toEqual(["First priority","Second priority","Independent endpoint"]);
+    expect(saved.id).not.toBe(first.id);expect(saved.id).not.toBe(second.id);
+    expect(new Set(saved.rules.map(r=>r.id)).size).toBe(3);
+    for(const copied of saved.rules)expect(["shared","excluded","different"]).not.toContain(copied.id);
+    // Saving a copy must not reset the source scenario's application limit.
+    expect(await response("compose-a")).toBe("source-a");
+    expect(await response("compose-a")).toBe("compose-a");
+    await target.bringToFront();
+    await panel.getByRole("button",{name:/^Independent composition/}).click();
+    await expect(panel.getByText("Active · Independent composition",{exact:true})).toBeVisible();
+    expect(await response("compose-a")).toBe("copy-a");
+    expect(await response("compose-a")).toBe("copy-a");
+    expect(await response("compose-a")).toBe("source-b");
+    expect(await response("compose-b")).toBe("another");
+    expect(await response("compose-excluded")).toBe("compose-excluded");
+    await panel.getByRole("button",{name:"Stop scenario",exact:true}).click();
+    expect(await response("compose-a")).toBe("compose-a");
+    await checkOriginals();
+    expect(calls).toEqual(["compose-a","compose-a","compose-a","compose-a","compose-a","compose-a","compose-b","compose-excluded","compose-a"]);
   });
 });
