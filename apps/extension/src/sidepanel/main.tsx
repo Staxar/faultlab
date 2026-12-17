@@ -23,6 +23,7 @@ import type {
 } from "@faultlab/core";
 import { parseScenarioFile,serializeScenarioFile,MAX_SCENARIO_FILE_BYTES } from "../shared/scenario-file";
 import { ObservedChoice } from "./observed-choice";
+import { ScenarioComposer, ScenarioConflictWarning } from "./scenario-composer";
 import { scenarioRecipes } from "./scenario-recipes";
 import { RuleFeedbackPanel } from "./rule-feedback-panel";
 import { WorkspaceShell } from "./workspace-shell";
@@ -307,6 +308,7 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Scenario | null>(null);
+  const [composerSources, setComposerSources] = useState<Scenario[] | null>(null);
   const [selectedRecordings, setSelectedRecordings] = useState<Set<string>>(
     new Set(),
   );
@@ -941,6 +943,10 @@ function App() {
             <button type="button" className="secondary" disabled={loading} onClick={() => scenarioFile.current?.click()}>
               Import JSON
             </button>
+            <button type="button" className="secondary" disabled={loading || !state.scenarios.length}
+              onClick={()=>{setError(null);setComposerSources(structuredClone(state.scenarios));}}>
+              Compose scenario
+            </button>
             <button
               type="button"
               className="secondary"
@@ -1020,8 +1026,14 @@ function App() {
           </article>
         ))}
       </section>
+      {composerSources && (
+        <EditorDialog key="composer" onCancel={()=>setComposerSources(null)}>
+          <ScenarioComposer sources={composerSources} onCancel={()=>setComposerSources(null)}
+            onReview={scenario=>{setComposerSources(null);openEditor(scenario);}}/>
+        </EditorDialog>
+      )}
       {draft && (
-        <EditorDialog onCancel={() => setDraft(null)} error={error}>
+        <EditorDialog key="scenario-editor" onCancel={() => setDraft(null)} error={error}>
           <form
             className="editor"
             onSubmit={(event) => {
@@ -1075,6 +1087,7 @@ function App() {
                 }
               />
             </label>
+            <ScenarioConflictWarning rules={draft.rules}/>
             {draft.rules.map((rule, ruleIndex) => (
               <fieldset className="rule-editor" key={rule.id}>
                 <legend>

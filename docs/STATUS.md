@@ -22,7 +22,9 @@ FL-008 accepted: [PR #33](https://github.com/Staxar/faultlab/pull/33), merge `09
 
 FL-009 accepted: [PR #34](https://github.com/Staxar/faultlab/pull/34), merge `72f819372413da9c3672436008d92620a75404dc`, [master CI](https://github.com/Staxar/faultlab/actions/runs/49036999401). 34 Vitest, 29 Playwright, 7 validator tests; exact response and failure counters verified.
 
-FL-010 active: 0.3.0 candidate versions, explicit observed dropdowns and manual inputs, onboarding, validation focus, format compatibility and real detach/recovery test. Exact-head CI and 320/480/960 screenshot review pending. Manual human timing target unverified. No publication.
+FL-010 accepted: [PR #35](https://github.com/Staxar/faultlab/pull/35), merge `0440f6d142516bcadeef3110aaa0f060ce66ac3c`, [master CI](https://github.com/Staxar/faultlab/actions/runs/50005876185). 35 Vitest, 31 Playwright, 7 validator tests, 33 required acceptance checks. [12 screenshots reviewed](https://github.com/Staxar/faultlab/pull/35#issuecomment-7799355491). Manual human timing target unverified; no publication. [PR #36](https://github.com/Staxar/faultlab/pull/36) patched semver to 6.3.2; [master CI](https://github.com/Staxar/faultlab/actions/runs/50006831290) passed.
+
+FL-011 active: duplicate saved scenarios and compose selected rules with fresh scenario/rule IDs, stable source/rule ordering and conflict warnings. Copy/edit remains local and does not activate or mutate sources. Existing scenario file formats 1–3 unchanged. Exact-head acceptance and review pending.
 
 ## Data Overrides 2.0
 

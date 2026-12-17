@@ -1,11 +1,11 @@
-import { validateScenario, type Scenario } from "@faultlab/core";
+import { MAX_SCENARIO_RULES, validateScenario, type Scenario } from "@faultlab/core";
 
 export const MAX_ID_LENGTH = 200;
 export const MAX_URL_LENGTH = 4_000;
 export const MAX_MESSAGE_LENGTH = 2_000;
 export const MAX_TARGET_LENGTH = 200;
 // Match the existing Recorder capacity; older persisted files may exceed this.
-export const MAX_RULES = 500;
+export const MAX_RULES = MAX_SCENARIO_RULES;
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

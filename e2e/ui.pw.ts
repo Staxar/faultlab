@@ -350,3 +350,39 @@ test("[FL-010-02] release workspace flows, explicit observed choices and manual 
     await page.getByRole("button",{name:"Stop monitoring",exact:true}).click();
   }
 });
+
+test("composed scenario export and import preserve independent editable configuration",async({page})=>{
+  const open=()=>page.getByRole("button",{name:"Compose scenario",exact:true}).click();
+  await open();
+  const dialog=page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Compose scenario",exact:true})).toBeFocused();
+  await open();
+  await dialog.getByRole("button",{name:"Select all from Bad Data",exact:true}).click();
+  await dialog.getByRole("button",{name:"Review composed scenario",exact:true}).click();
+  await expect(dialog.getByLabel("Scenario name")).toHaveValue("Composed scenario");
+  await dialog.getByLabel("Scenario name").fill("Composed export");
+  await dialog.getByLabel("URL match", {exact:true}).selectOption("exact");
+  await dialog.getByLabel("Request endpoint", {exact:true}).fill("https://example.test/api/items");
+  page.once("dialog", d=>d.accept());
+  const downloadPromise=page.waitForEvent("download");
+  await dialog.getByRole("button",{name:"Export JSON",exact:true}).click();
+  const file=await (await downloadPromise).path();
+  const exported=JSON.parse(await readFile(file,"utf8"));
+  expect(exported.version).toBe(2);
+  expect(exported.scenario.builtIn).toBe(false);
+  await dialog.getByRole("button",{name:"Save changes",exact:true}).click();
+  await expect(page.getByRole("button",{name:"Configure Composed export"})).toBeVisible();
+  await page.locator('input[aria-label="Scenario JSON file"]').setInputFiles(file);
+  await dialog.getByLabel("Scenario name").fill("Imported composition");
+  await dialog.getByRole("button",{name:"Save changes",exact:true}).click();
+  await expect(page.getByRole("button",{name:"Configure Imported composition"})).toBeVisible();
+  await expect(page.getByText("Fault injection disabled",{exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Configure Composed export"}).click();
+  await expect(dialog.getByLabel("Request endpoint",{exact:true})).toHaveValue("https://example.test/api/items");
+  await dialog.getByRole("button",{name:"Cancel",exact:true}).click();
+  await page.getByRole("button",{name:"Configure Bad Data"}).click();
+  await expect(dialog.getByLabel("URL match",{exact:true})).toHaveValue("substring");
+});

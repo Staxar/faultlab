@@ -71,6 +71,61 @@ export interface Scenario {
   rules: FaultRule[];
 }
 
+export const MAX_SCENARIO_RULES = 500;
+export type RuleSelection = { scenarioId: string; ruleId: string };
+
+export function ruleSelectionKey(selection: RuleSelection): string {
+  return JSON.stringify([selection.scenarioId, selection.ruleId]);
+}
+
+/** Copy independent rules in saved scenario order, then original rule order. */
+export function composeScenario(
+  sources: readonly Scenario[],
+  selection: readonly RuleSelection[],
+  createId: (kind: "scenario" | "rule") => string,
+  name = "Composed scenario",
+  description = "Rules copied from saved scenarios.",
+): Scenario {
+  if (!selection.length) throw Error("Select at least one rule");
+  if (selection.length > MAX_SCENARIO_RULES) throw Error(`Select at most ${MAX_SCENARIO_RULES} rules`);
+  const keys = new Set(selection.map(ruleSelectionKey));
+  if (keys.size !== selection.length) throw Error("A rule can only be selected once");
+  const rules = sources.flatMap(source => source.rules.filter(rule =>
+    keys.has(ruleSelectionKey({ scenarioId: source.id, ruleId: rule.id })),
+  ));
+  if (rules.length !== selection.length) throw Error("Selected rules are no longer available");
+  const used = new Set(sources.flatMap(source => [source.id, ...source.rules.map(rule => rule.id)]));
+  const freshId = (kind: "scenario" | "rule") => {
+    const id = createId(kind);
+    if (!id || id.length > 200 || used.has(id)) throw Error("Could not allocate a fresh scenario or rule ID");
+    used.add(id);
+    return id;
+  };
+  const draft: Scenario = {
+    id: freshId("scenario"), name, description, builtIn: false,
+    rules: rules.map(rule => ({ ...structuredClone(rule), id: freshId("rule") })),
+  };
+  const error = validateScenario(draft);
+  if (error) throw Error(error);
+  return draft;
+}
+
+export function duplicateScenario(
+  sources: readonly Scenario[],
+  sourceId: string,
+  createId: (kind: "scenario" | "rule") => string,
+): Scenario {
+  const source = sources.find(item => item.id === sourceId);
+  if (!source) throw Error("Source scenario is no longer available");
+  return composeScenario(
+    sources,
+    source.rules.map(rule => ({ scenarioId: source.id, ruleId: rule.id })),
+    createId,
+    source.name.slice(0, 43) + " (copy)",
+    source.description,
+  );
+}
+
 export interface RecordedRequest {
   id: string;
   url: string;

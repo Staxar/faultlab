@@ -109,3 +109,6 @@ Session-local aggregate counts and fixed reason codes, no response values or req
 
 ### FL-010 release stabilization
 Scenario-file parsing and minimum-format serialization are shared and preserve versions 1–3. The UI displays the manifest version, and observed choices remain separate from editable manual inputs. Selecting an observed endpoint uses exact matching. No new permissions or persistence.
+
+### FL-011 scenario composition
+Core copies selected rules in saved scenario order, then original rule order (not click order), with separate deep copies and fresh scenario/rule IDs; duplicate copies all rules and retains the description. Selection is scoped to the source scenario and rule ID, so legacy IDs reused across saved scenarios remain distinguishable. The Side Panel presents a snapshot of saved scenarios, a bounded selection preview and a conservative overlap warning; it opens the existing independent draft editor rather than saving or activating. Existing create/import/export contracts and format versions 1–3 remain unchanged. No new Chrome permissions, dependencies or persistence schemas.

@@ -883,3 +883,19 @@ button:disabled { cursor: not-allowed; opacity: .6; }
 .editor-dialog .error:focus{outline:2px solid var(--fl-accent-text);outline-offset:3px;}
 .explorer-onboarding{font-size:12px;line-height:1.5;color:var(--fl-muted);margin:7px 0;}
 @media(max-width:360px){.editor{padding:10px;}.editor-actions{flex-wrap:wrap;}}
+
+/* Scenario composition: independent copies, explicit order, conservative conflicts. */
+.scenario-composer,.composer-source,.composition-order,.composition-warning{min-width:0;overflow-wrap:anywhere;}
+.composer-source{margin:12px 0;padding:10px;border:1px solid var(--fl-border);border-radius:8px;}
+.composer-source legend{max-width:100%;font-weight:700;font-size:13px;padding:0 4px;}
+.composer-source-actions{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;}
+.scenario-composer .composer-rule{display:flex;align-items:flex-start;gap:8px;margin:6px 0;font-size:12px;}
+.composer-rule input{flex:none;margin:2px 0;}
+.composer-rule span{min-width:0;}
+.composer-rule small{display:block;color:var(--fl-muted);font-weight:400;}
+.composition-order,.composition-warning{margin:12px 0;padding:10px;border:1px solid var(--fl-border);border-radius:8px;}
+.composition-order h3{margin:0 0 6px;font-size:13px;}
+.composition-order ol,.composition-warning ul{margin:6px 0;padding-left:22px;font-size:12px;line-height:1.55;}
+.composition-warning{border-color:var(--fl-accent-text);color:var(--fl-accent-text);font-size:12px;}
+.composition-warning p{margin:6px 0;}
+.scenario-composer .editor-actions{flex-wrap:wrap;}
